@@ -47,7 +47,7 @@ ollama pull qwen3:4b-instruct-2507-q4_K_M
 ```
 
 This downloads approximately 2.5 GB. Refresh the model list after installation.
-The app prefers that exact tag if available; it remains a candidate requiring quality
+The app retains `qwen3:4b` as its default when available; choose the instruct tag explicitly to compare it. It remains a candidate requiring quality
 validation, not a proven improvement. An explicit `AEG_MODEL` environment variable
 selects the default, and `AEG_OLLAMA_URL` changes the local Ollama endpoint.
 

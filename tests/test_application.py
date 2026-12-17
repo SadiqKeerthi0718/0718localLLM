@@ -344,3 +344,20 @@ def test_connections_http_contracts(server):
     result = request(server, "/api/connections/whatsapp/draft", draft)
     assert result[0] == 200 and result[1]["status"] == "draft_ready_not_sent"
     assert request(server, "/api/connections/whatsapp/draft", {**draft, "phone": "Rasagulla"})[0] == 400
+
+
+@pytest.mark.parametrize("configured,expected", [
+    (None, "qwen3:4b"),
+    ("missing:model", "qwen3:4b"),
+    ("qwen3:4b", "qwen3:4b"),
+])
+def test_health_default_is_installed(tmp_path, monkeypatch, configured, expected):
+    from src.application import service
+
+    if configured is None:
+        monkeypatch.delenv("AEG_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("AEG_MODEL", configured)
+    payload = {"models": [{"name": "qwen3:4b"}, {"name": service.INSTRUCT_MODEL}]}
+    monkeypatch.setattr(service.urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(json.dumps(payload).encode()))
+    assert Workspace(tmp_path).health()["default_model"] == expected

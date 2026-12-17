@@ -248,3 +248,22 @@ warnings); after adding the PDF warning assertion, task tests 30 passed.
 Flake8 passed using the project's 120-character convention; frontend JavaScript
 syntax passed. A citation-warning PDF was rendered and visually inspected.
 Live browser verification of this update remains pending application restart.
+
+## December 17, 2026 workspace reliability pass
+
+- Fixed model-selection changes not updating submit availability, and prevented a
+  stale configured model from clearing the browser's installed-model selection.
+- Backend health now chooses an installed fallback when AEG_MODEL is unavailable,
+  while preserving the existing qwen3:4b default and explicit installed overrides.
+- Added scrollable desktop controls, responsive layout refinements, starter prompts,
+  accessible busy states, a skip link, and clearer unreadable-response errors.
+- Validation: 661 regression tests passed outside the dataset-integrity module;
+  19 dataset schema tests passed separately. Four source-PDF integrity checks
+  could not run because private benchmark PDFs are absent from this checkout.
+- Seven real loopback HTTP checks passed for static assets, health, documents,
+  artifacts and calculation. Five DOM interaction checks passed with jsdom,
+  including model changes, prompt buttons after clearing, and safe answer text.
+- JavaScript syntax, Python compilation and git diff whitespace checks passed.
+- This environment uses Linux CPU dependencies; it does not validate M4 performance
+  or the user's live Ollama models. Browser installation was blocked by the network;
+  visual browser inspection and live model inference remain unverified.

@@ -60,8 +60,9 @@ class Workspace:
         try:
             with urllib.request.urlopen(self.base_url + "/api/tags", timeout=3) as response:
                 names = [m["name"] for m in json.load(response).get("models", [])]
-            fallback = "qwen3:4b" if "qwen3:4b" in names else None
-            default = os.environ.get("AEG_MODEL") or (fallback or (INSTRUCT_MODEL if INSTRUCT_MODEL in names else None))
+            preferred = next((name for name in ("qwen3:4b", INSTRUCT_MODEL) if name in names), None)
+            configured = os.environ.get("AEG_MODEL")
+            default = configured if configured in names else (preferred or next(iter(names), None))
             status.update(ollama=True, models=names, default_model=default)
         except (OSError, ValueError, KeyError):
             pass

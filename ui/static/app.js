@@ -13,12 +13,16 @@ async function api(path, options = {}) {
   let response;
   try { response = await fetch(path, { ...options, signal: AbortSignal.timeout(30000) }); }
   catch { throw new Error('The local server is unavailable. Check the terminal, then refresh.'); }
-  const data = await response.json();
+  let data;
+  try { data = await response.json(); }
+  catch { throw new Error('The server returned an unreadable response. Refresh the connection and retry.'); }
   if (!response.ok) throw new Error(data.error || 'Request failed. Please retry.');
   return data;
 }
 function jsonPost(path, body) { return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 function sync() {
+  $('conversation').setAttribute('aria-busy', String(state.busy));
+  $('send').textContent = state.busy ? 'Working locally…' : $('task').value === 'app' ? 'Prepare app handoff ↗' : 'Create answer ↗';
   $('send').disabled = state.busy || (!['code', 'edit', 'app'].includes($('task').value) && !state.selected.size) || ($('task').value !== 'app' && (!state.online || !$('model').value));
   const codeTask = ['code', 'edit', 'app'].includes($('task').value);
   $('task-hint').textContent = $('task').value === 'app' ? 'Enter Open Safari, Open Chrome with a URL, or Open followed by a listed app. Launch requires clicking the prepared button.' : $('task').value === 'edit' ? 'Load a saved file below, then describe your edit in the question box. AI editing supports small files; manual editing supports larger files.' : codeTask ? 'Code drafting uses the selected local model. Documents and two-model workflows are not used; code is not run automatically.' : 'Study tasks use retrieved excerpts. Outputs may not cover the entire document.';
@@ -39,7 +43,7 @@ async function refresh() {
   for (const name of health.models) { const option = el('option', name); option.value = name; $('model').append(option); }
   if (!health.models.length) { const option = el('option', 'No local models available'); option.value = ''; $('model').append(option); }
   if (health.models.includes(previous)) $('model').value = previous;
-  else if (health.default_model) $('model').value = health.default_model;
+  else if (health.models.includes(health.default_model)) $('model').value = health.default_model;
   const priorLarge = $('large-model').value;
   $('large-model').replaceChildren();
   const empty = el('option', 'Select an installed 8B model'); empty.value = ''; $('large-model').append(empty);
@@ -242,7 +246,7 @@ $('question').addEventListener('keydown', event => {
 });
 $('clear').addEventListener('click', () => { if (!state.busy) $('conversation').replaceChildren(welcome.cloneNode(true)); });
 $('refresh').addEventListener('click', () => refresh().catch(error => notice(error.message)));
-refresh().catch(error => { notice(error.message); sync(); });
+refresh().catch(error => { state.online = false; $('health').textContent = 'Server connection unavailable'; $('health-dot').classList.remove('ready'); notice(error.message); sync(); });
 
 async function refreshArtifacts() {
   const data = await api('/api/artifacts');
@@ -287,7 +291,11 @@ $('run-calculation').addEventListener('click', () => runTask(async () => {
   const result = await jsonPost('/api/calculate', { source: $('output-text').value });
   $('tool-output').textContent = result.output + '\n' + result.notice;
 }));
-$('task').addEventListener('change', sync);
+for (const id of ['task', 'model', 'mode', 'large-model']) $(id).addEventListener('change', sync);
+$('conversation').addEventListener('click', event => {
+  const button = event.target.closest('[data-prompt]');
+  if (button && !state.busy) { $('question').value = button.dataset.prompt; $('question').focus(); }
+});
 
 async function refreshConnections() {
   const data = await api('/api/connections');

@@ -17,3 +17,30 @@
 .app-connections h3 { font-size: 13px; }
 #wa-draft pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 #wa-draft a { display: inline-block; margin: 8px 0; }
+
+/* Workspace polish: keep long research controls accessible without displacing the chat. */
+:root { --muted: #596c60; }
+@media (min-width: 591px) {
+  .app { height: 100dvh; min-height: 650px; overflow: hidden; }
+  aside { height: 100%; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  main { height: 100%; min-width: 0; min-height: 0; }
+}
+body { background: radial-gradient(ellipse at top right, #eaf1e5 0, #f7f8f5 55%); }
+header { flex-shrink: 0; }
+button, select, .upload { transition: background-color .16s, border-color .16s, box-shadow .16s; }
+button { font-family: inherit; }
+.composer-area { flex-shrink: 0; }
+form:focus-within { border-color: #52846b; box-shadow: 0 0 0 3px #23654f12; }
+.prompt-suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin-top: 24px; }
+.prompt-suggestions button, .editor-actions button { border: 1px solid #d5dfd0; border-radius: 9px; padding: 10px 12px; background: #fff; color: #365a46; font-size: 11px; cursor: pointer; }
+.prompt-suggestions button:hover, .editor-actions button:hover { background: #eaf1e5; border-color: #8da88e; }
+.model-output { margin: 16px 0; padding: 18px; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+.model-output h3 { margin: 0; color: #30533d; font-size: 14px; }
+.answer { overflow-wrap: anywhere; }
+.output-editor { margin: 0 0 12px; flex-shrink: 0; }
+.artifact-actions a { font-size: 11px; color: var(--green); padding: 6px 0; }
+.editor-content input { border: 1px solid var(--line); border-radius: 6px; }
+.skip-link { position: fixed; top: -80px; left: 16px; z-index: 10; background: #fff; color: #23654f; padding: 12px; border-radius: 8px; }
+.skip-link:focus { top: 12px; }
+@media (max-width: 590px) { .welcome h2 { font-size: 30px; } .prompt-suggestions { flex-direction: column; } .output-editor { margin: 0 0 12px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
