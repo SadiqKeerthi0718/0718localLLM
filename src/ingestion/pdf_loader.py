@@ -123,7 +123,7 @@ class PDFLoader:
     and identifies pages requiring downstream OCR processing.
     """
 
-    def __init__(self, min_char_threshold: int = 5) -> None:
+    def __init__(self, min_char_threshold: int = 5, layout=False, vision=False) -> None:
         """Initialize the PDFLoader.
 
         Args:
@@ -131,6 +131,9 @@ class PDFLoader:
                 treat a page as having machine-readable text. Pages below
                 this threshold are marked `is_scanned=True`.
         """
+        self.vision = vision
+        self.stats = dict(tables=0, attempts=0, captions=[], issues=[], skipped=0)
+        self.layout = layout
         self.min_char_threshold = max(1, min_char_threshold)
 
     def load(
@@ -202,7 +205,10 @@ class PDFLoader:
                 page_number = page_idx + 1  # 1-based page numbering
                 page = doc[page_idx]
 
-                raw_text = page.get_text("text") or ""
+                from src.ingestion.layout import page_text, enrich
+                raw_text = page_text(page) if self.layout else page.get_text("text") or ""
+                if self.layout:
+                    raw_text = enrich(page, raw_text, self.vision, self.stats)
                 stripped = raw_text.strip()
                 char_count = len(stripped)
 

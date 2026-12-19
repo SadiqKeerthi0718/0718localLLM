@@ -25,7 +25,7 @@ def test_profile_only_changes_application_system_policy():
     assert research.sources == application.sources
     assert research.system_prompt != application.system_prompt
     assert "ANSWER SCOPE" not in research.system_prompt
-    assert PROFILE == "concise_grounded_v3_citation_check"
+    assert PROFILE == "grounded_v4_parts"
 
 
 def test_pilot_uses_the_exact_live_application_prompt():

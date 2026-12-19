@@ -1,0 +1,282 @@
+[
+  {
+    "question": "What does base64.b64encode do?",
+    "file": "base64.pdf",
+    "page": 1,
+    "hybrid": 2,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does base64.b64decode do?",
+    "file": "base64.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 2,
+    "tuned": 2
+  },
+  {
+    "question": "What does base64.urlsafe_b64encode do?",
+    "file": "base64.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does base64.urlsafe_b64decode do?",
+    "file": "base64.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does binascii.hexlify do?",
+    "file": "binascii.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 2,
+    "tuned": 2
+  },
+  {
+    "question": "What does binascii.unhexlify do?",
+    "file": "binascii.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does binascii.crc32 do?",
+    "file": "binascii.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does gzip.compress do?",
+    "file": "gzip.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does gzip.decompress do?",
+    "file": "gzip.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does gzip.open do?",
+    "file": "gzip.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does zlib.compress do?",
+    "file": "zlib.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does zlib.decompress do?",
+    "file": "zlib.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does zlib.crc32 do?",
+    "file": "zlib.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does ipaddress.ip_address do?",
+    "file": "ipaddress.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does ipaddress.ip_network do?",
+    "file": "ipaddress.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does ipaddress.ip_interface do?",
+    "file": "ipaddress.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does urllib.parse.urlparse do?",
+    "file": "urllib.parse.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does urllib.parse.urlsplit do?",
+    "file": "urllib.parse.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does urllib.parse.urljoin do?",
+    "file": "urllib.parse.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does urllib.parse.quote do?",
+    "file": "urllib.parse.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does urllib.parse.unquote do?",
+    "file": "urllib.parse.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does pickle.dumps do?",
+    "file": "pickle.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does pickle.loads do?",
+    "file": "pickle.pdf",
+    "page": 2,
+    "hybrid": 2,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does pickle.dump do?",
+    "file": "pickle.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 2,
+    "tuned": 2
+  },
+  {
+    "question": "What does pickle.load do?",
+    "file": "pickle.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does hashlib.sha256 do?",
+    "file": "hashlib.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does hashlib.sha512 do?",
+    "file": "hashlib.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does hashlib.blake2b do?",
+    "file": "hashlib.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does struct.pack do?",
+    "file": "struct.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does struct.unpack do?",
+    "file": "struct.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does struct.calcsize do?",
+    "file": "struct.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does tempfile.TemporaryFile do?",
+    "file": "tempfile.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 2,
+    "tuned": 2
+  },
+  {
+    "question": "What does tempfile.NamedTemporaryFile do?",
+    "file": "tempfile.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does tempfile.mkdtemp do?",
+    "file": "tempfile.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does tempfile.gettempdir do?",
+    "file": "tempfile.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  }
+]

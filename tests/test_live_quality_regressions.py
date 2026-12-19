@@ -129,3 +129,10 @@ def test_pronominal_answer_does_not_use_standalone_path():
     aligner = EvidenceAligner(tokenizer=MockTokenizer(), prefer_self_contained_qa=True)
     localized = aligner.localize_candidate(candidate(text), "It is a number changed by a miner.")
     assert localized.metadata.get("localization_method") != "self_contained_qa_sentence"
+
+
+def test_noun_definition_retains_citation_but_label_is_not_a_claim():
+    extractor = ClaimExtractor()
+    claims = extractor.extract_claims("Nouns name people, places, things, and ideas [S3].")
+    assert len(claims) == 1 and claims[0].is_verifiable and claims[0].source_citations == ["S3"]
+    assert not any(c.is_verifiable for c in extractor.extract_claims("The name of the city."))

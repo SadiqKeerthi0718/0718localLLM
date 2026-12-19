@@ -196,7 +196,8 @@ class Handler(BaseHTTPRequestHandler):
                 name = name.replace("\\", "/").rsplit("/", 1)[-1]
                 if not name.lower().endswith(".pdf") or not body.startswith(b"%PDF-") or len(name) > 200:
                     return self.send(400, {"error": "Choose a valid PDF with a filename under 200 characters."})
-                job_id = self.server.jobs.submit(self.server.workspace.ingest, name, body)
+                extra = (True,) if parse_qs(parsed.query).get("vision") == ["1"] else ()
+                job_id = self.server.jobs.submit(self.server.workspace.ingest, name, body, *extra)
             else:
                 data = json.loads(body)
                 if not isinstance(data, dict):
@@ -241,6 +242,13 @@ class Handler(BaseHTTPRequestHandler):
                     if parsed.path == "/api/tasks":
                         from src.application.tasks import resolve_task
 
+                        if task_type == "general":
+                            from src.application.general import chat, messages
+                            turns = messages(question.strip(), data.get("history", []))
+                            if not isinstance(model, str) or not model or len(model) > 200:
+                                raise ValueError("Select a local chat model.")
+                            job_id = self.server.jobs.submit(chat, self.server.workspace, question.strip(), model, turns)
+                            return self.send(202, {"job_id": job_id})
                         task_type = resolve_task(question.strip(), task_type)
                         code_task = task_type in {"code", "edit", "app"}
                     if (

@@ -1,6 +1,12 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const state = { docs: [], selected: new Set(), busy: false, online: false, editing: null };
+const turns = [];
+function general() { return $('task').value === 'general'; }
+function remember(q,a) {
+  turns.push([q,a]);
+  while (turns.length > 6 || turns.flat().reduce((n,t)=>n+t.length,0)>5000) turns.shift();
+}
 const welcome = $('welcome').cloneNode(true);
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -28,15 +34,16 @@ async function api(path, options = {}) {
 function jsonPost(path, body) { return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 function sync() {
   $('conversation').setAttribute('aria-busy', String(state.busy));
-  $('send').textContent = state.busy ? 'Working locally…' : $('task').value === 'app' ? 'Prepare app handoff ↗' : 'Create answer ↗';
-  $('send').disabled = state.busy || ($('task').value === 'edit' && !state.editing) || (!['code', 'edit', 'app'].includes($('task').value) && !state.selected.size) || ($('task').value !== 'app' && (!state.online || !$('model').value));
-  const codeTask = ['code', 'edit', 'app'].includes($('task').value);
-  $('task-hint').textContent = $('task').value === 'app' ? 'Enter Open Safari, Open Chrome with a URL, or Open followed by a listed app. Launch requires clicking the prepared button.' : $('task').value === 'edit' ? 'Load a saved file below, then describe your edit in the question box. AI editing supports small files; manual editing supports larger files.' : codeTask ? 'Code drafting uses the selected local model. Documents and two-model workflows are not used; code is not run automatically.' : 'Study tasks use retrieved excerpts. Outputs may not cover the entire document.';
+  $('send').disabled = state.busy || ($('task').value === 'edit' && !state.editing) || (!['code', 'edit', 'app', 'general'].includes($('task').value) && !state.selected.size) || ($('task').value !== 'app' && (!state.online || !$('model').value));
+  const codeTask = ['code', 'edit', 'app', 'general'].includes($('task').value);
+  $('task-hint').textContent = general() ? 'Uses recent chat in this tab. No documents or web access.' : $('task').value === 'app' ? 'Enter Open Safari, Open Chrome with a URL, or Open followed by a listed app. Launch requires clicking the prepared button.' : $('task').value === 'edit' ? 'Load a saved file below, then describe your edit in the question box. AI editing supports small files; manual editing supports larger files.' : codeTask ? 'Code drafting uses the selected local model. Documents and two-model workflows are not used; code is not run automatically.' : 'Study tasks use retrieved excerpts. Outputs may not cover the entire document.';
+  $('options').textContent = ($('task').value === 'auto' ? 'Study tools' : $('task').selectedOptions[0].text.split(' ·')[0]) + ' ⌄';
+  $('vision').disabled = state.busy;
   $('file').disabled = state.busy;
   $('clear').disabled = state.busy;
   for (const id of ['model', 'large-model', 'mode', 'retrieval', 'verify', 'refresh', 'task', 'saved-output', 'save-output', 'new-output', 'run-calculation', 'output-revision', 'output-title', 'output-text', 'connection-url', 'wa-phone', 'wa-message', 'wa-prepare', 'connections-refresh']) $(id).disabled = state.busy;
   for (const button of document.querySelectorAll('.connection-action')) button.disabled = state.busy || button.dataset.available !== 'true';
-  $('selection-hint').textContent = codeTask ? 'File/code task · no document retrieval' : state.selected.size ? `${state.selected.size} source${state.selected.size === 1 ? '' : 's'} selected` : 'Upload and select a PDF to begin';
+  $('selection-hint').textContent = general() ? 'General chat · Add a PDF' : codeTask ? 'File/code task · no document retrieval' : state.selected.size ? `${state.selected.size} source${state.selected.size === 1 ? '' : 's'} selected` : 'Upload and select a PDF to begin';
   $('doc-count').textContent = String(state.docs.length);
 }
 async function refresh() {
@@ -65,6 +72,7 @@ async function refresh() {
   for (const name of health.models) { const option = el('option', name); option.value = name; $('model').append(option); }
   if (!health.models.length) { const option = el('option', 'No local models available'); option.value = ''; $('model').append(option); }
   if (health.models.includes(previous)) $('model').value = previous;
+  else if (general() && health.models.includes('qwen3:4b-instruct-2507-q4_K_M')) $('model').value='qwen3:4b-instruct-2507-q4_K_M';
   else if (health.models.includes(health.default_model)) $('model').value = health.default_model;
   const priorLarge = $('large-model').value;
   $('large-model').replaceChildren();
@@ -87,7 +95,7 @@ function renderDocuments() {
     const row = el('div', undefined, 'document');
     const box = document.createElement('input'); box.type = 'checkbox'; box.checked = state.selected.has(doc.id);
     box.disabled = state.busy; box.id = `doc-${doc.id}`;
-    box.addEventListener('change', () => { box.checked ? state.selected.add(doc.id) : state.selected.delete(doc.id); sync(); });
+    box.addEventListener('change', () => { if (box.checked && general()) $('task').value = 'auto'; box.checked ? state.selected.add(doc.id) : state.selected.delete(doc.id); sync(); });
     const label = el('label'); label.htmlFor = box.id;
     label.append(el('span', doc.name, 'document-name'), el('span', `${doc.pages} pages · ${doc.chunks} passages`, 'document-meta'));
     const remove = el('button', '×', 'delete'); remove.type = 'button'; remove.disabled = state.busy; remove.setAttribute('aria-label', `Remove ${doc.name}`);
@@ -115,13 +123,32 @@ async function runTask(action) {
   state.busy = true; notice(); sync(); renderDocuments();
   try { await action(); }
   catch (error) { notice(error.message); }
-  finally { state.busy = false; $('activity').textContent = 'Your documents stay in this local workspace.'; sync(); renderDocuments(); }
+  finally { state.busy = false; $('activity').textContent = ''; sync(); renderDocuments(); }
 }
 
 function renderAnswer(container, result) {
+  if (result.task_type === 'general') {
+    container.append(formattedReply(result.answer), el('p',result.model_name + ' · General chat','answer-meta'));
+    if (result.is_truncated) container.append(el('p','Answer reached the length limit.','notice'));
+    if ('speechSynthesis' in window) {
+      const listen=el('button','Read aloud');
+      listen.onclick=()=>{
+        const speech=window.speechSynthesis;
+        if (listen.textContent==='Stop reading') { speech.cancel(); listen.textContent='Read aloud'; return; }
+        const voice=speech.getVoices().find(v=>v.localService && v.lang.startsWith('en'));
+        if (!voice) { notice('No local English voice available.'); return; }
+        speech.cancel();
+        const u=new SpeechSynthesisUtterance(result.answer);u.voice=voice;u.lang=voice.lang;
+        u.onend=u.onerror=()=>listen.textContent='Read aloud';
+        listen.textContent='Stop reading';speech.speak(u);
+      };
+      container.append(listen);
+    }
+    return;
+  }
   if (result.app_plan) {
     const plan = result.app_plan;
-    container.append(el('p', result.answer));
+    container.append(formattedReply(result.answer));
     if (plan.url) container.append(el('p', 'URL: ' + plan.url, 'muted small'));
     const button = el('button', 'Open ' + plan.label, 'text-button'); button.type = 'button';
     const status = el('p', 'Not launched yet.', 'muted small');
@@ -151,7 +178,14 @@ function renderAnswer(container, result) {
     details.append(el('summary', 'Retrieval performance'));
     details.append(el('p', (perf.index_cache_hit ? 'Reused cached indexes' : 'Built indexes') +
       ' · ' + perf.indexed_chunks + ' passages · index setup ' + perf.index_setup_seconds +
-      's · retrieval total ' + perf.total_retrieval_seconds + 's'));
+      's · retrieval total ' + perf.total_retrieval_seconds + 's' +
+      (perf.request_seconds == null ? '' : ' · request ' + perf.request_seconds +
+       's · Python RSS ' + perf.rss_start_mb + ' → ' + perf.rss_end_mb + ' MiB')));
+    const peak = perf.sampled_peak_mib;
+    if (peak) details.append(el('p', 'Sampled peak RSS · Python ' + peak.python +
+      ' MiB · local Ollama ' + peak.ollama + ' MiB · combined ' + peak.combined +
+      ' MiB · ' + peak.samples + ' samples. Shared memory may count twice.'));
+    if (peak?.models != null) details.append(el('p', 'Ollama loaded models · up to ' + peak.models + ' MiB reported separately'));
     container.append(details);
   }
   if (result.model_mode === 'compare' || result.model_mode === 'review' || result.escalation?.performed) {
@@ -170,7 +204,7 @@ function renderAnswer(container, result) {
   }
   if (result.escalation?.notice) container.append(el('p', result.escalation.notice, 'notice'));
   if (result.model_routing) container.append(el('p', 'Model selection: ' + result.model_routing.selected_model + ' · ' + result.model_routing.reason, 'answer-meta'));
-  container.append(el('div', 'AEG-RAG · GROUNDED RESPONSE', 'answer-label'), el('div', result.answer, 'answer'));
+  container.append(el('div', result.task_type==='code' ? 'AEG-RAG · CODE DRAFT' : 'AEG-RAG · GROUNDED RESPONSE', 'answer-label'), formattedReply(result.answer));
   const status = result.verification ? 'Claim checks: ' + result.verification.status.replaceAll('_', ' ') : 'Claim verification not performed';
   container.append(el('div', result.model_name + ' · ' + result.routing.strategy + ' · ' + result.elapsed_seconds + 's · ' + status, 'answer-meta'));
   if (result.is_truncated) container.append(el('p', 'This answer reached the token limit and may be incomplete.', 'notice'));
@@ -242,9 +276,14 @@ $('file').addEventListener('change', () => runTask(async () => {
   if (!file.name.toLowerCase().endsWith('.pdf') || file.size > 20 * 1024 * 1024 || !file.size) throw new Error('Choose a non-empty PDF smaller than 20 MB.');
   $('upload-status').textContent = 'Reading and indexing your PDF…';
   try {
-    const task = await api('/api/documents?name=' + encodeURIComponent(file.name), { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file });
-    const result = await poll(task.job_id); state.selected.add(result.document.id); await refresh();
+    const task = await api('/api/documents?name=' + encodeURIComponent(file.name) + ($('vision').checked ? '&vision=1' : ''), { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file });
+    const result = await poll(task.job_id); state.selected.add(result.document.id); if (general()) $('task').value = 'auto'; await refresh();
     $('upload-status').textContent = result.duplicate ? 'This PDF is already indexed.' : 'Ready · ' + result.document.chunks + ' passages indexed';
+    if (result.visuals) {
+      const v = result.visuals;
+      $('upload-status').textContent += ' · ' + v.tables + ' tables · ' + v.captions.length + ' AI captions';
+      if (v.skipped || v.issues.length) $('upload-status').textContent += ' · Some visuals could not be processed.';
+    }
     if (result.scanned_pages?.length) $('upload-status').textContent += ' · Some scanned pages need OCR.';
   } catch (error) { $('upload-status').textContent = 'Upload did not finish.'; throw error; }
   finally { $('file').value = ''; }
@@ -252,21 +291,21 @@ $('file').addEventListener('change', () => runTask(async () => {
 $('ask-form').addEventListener('submit', event => {
   event.preventDefault();
   const question = $('question').value.trim();
-  if (!question || (!['code', 'edit', 'app'].includes($('task').value) && !state.selected.size) || ($('task').value !== 'app' && !state.online)) return;
+  if (!question || (!['code', 'edit', 'app', 'general'].includes($('task').value) && !state.selected.size) || ($('task').value !== 'app' && !state.online)) return;
   runTask(async () => {
     if ($('task').value === 'edit' && !state.editing) throw new Error('Load a saved output before asking for an edit.');
     $('welcome')?.remove();
     const message = el('article', undefined, 'message'); message.append(el('div', question, 'question'));
     $('conversation').append(message); $('conversation').scrollTop = $('conversation').scrollHeight;
     try {
-      const task = await jsonPost('/api/tasks', { task: $('task').value, artifact_id: state.editing?.id || null, expected_revision: state.editing?.revision || null, question, document_ids: [...state.selected], verify: $('verify').checked, model: $('model').value, retrieval: $('retrieval').value, mode: $('mode').value, large_model: $('large-model').value || null });
-      const result = await poll(task.job_id); renderAnswer(message, result); await refreshArtifacts(); $('question').value = '';
+      const task = await jsonPost('/api/tasks', { task: $('task').value, history: general()?turns:[], artifact_id: state.editing?.id || null, expected_revision: state.editing?.revision || null, question, document_ids: [...state.selected], verify: $('verify').checked, model: $('model').value, retrieval: $('retrieval').value, mode: $('mode').value, large_model: $('large-model').value || null });
+      const result = await poll(task.job_id); renderAnswer(message, result); if (result.task_type==='general') remember(question,result.answer); else await refreshArtifacts(); if ($('question').value.trim() === question) { $('question').value = ''; resizeQuestion(); }
     } catch (error) { message.append(el('p', error.message, 'notice')); throw error; }
     finally { $('conversation').scrollTop = $('conversation').scrollHeight; }
   });
 });
 $('question').addEventListener('keydown', event => {
-  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); $('ask-form').requestSubmit(); }
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!$('send').disabled) $('ask-form').requestSubmit(); else if (!state.busy) panel('library'); }
 });
 $('clear').addEventListener('click', () => { if (!state.busy) $('conversation').replaceChildren(welcome.cloneNode(true)); });
 $('refresh').addEventListener('click', () => { notice(); refresh().catch(error => notice(error.message)); });
@@ -277,10 +316,20 @@ async function refreshArtifacts() {
   const previous = $('saved-output').value;
   $('saved-output').replaceChildren();
   const empty = el('option', 'Choose a saved output'); empty.value = ''; $('saved-output').append(empty);
+  $('recent').replaceChildren();
   for (const item of data.artifacts) {
+    const recent = el('button', item.title);
+    recent.title = item.title;
+    recent.onclick = () => {
+      if (state.busy) return;
+      if (mobile.matches) sidebar(false);
+      loadArtifact(item.id).catch(error => notice(error.message));
+    };
+    $('recent').append(recent);
     const option = el('option', item.title + ' · revision ' + item.revision); option.value = item.id;
     $('saved-output').append(option);
   }
+  filterOutputs();
   if (data.artifacts.some(item => item.id === previous)) $('saved-output').value = previous;
 }
 async function loadArtifact(id, revision) {
@@ -315,7 +364,7 @@ $('new-output').addEventListener('click', () => {
 });
 $('run-calculation').addEventListener('click', () => runTask(async () => {
   const result = await jsonPost('/api/calculate', { source: $('output-text').value });
-  $('tool-output').textContent = result.output + '\n' + result.notice;
+  $('tool-output').replaceChildren(el('div',result.output),copyControl(result.output,'Copy output'),el('p',result.notice));
 }));
 for (const id of ['task', 'model', 'mode', 'large-model']) $(id).addEventListener('change', sync);
 $('conversation').addEventListener('click', event => {
@@ -367,4 +416,121 @@ async function refreshReadiness(health) {
     $('readiness-title').textContent = 'Readiness check unavailable';
     $('readiness-text').textContent = 'Refresh to check the installation again.';
   }
+}
+const mobile = matchMedia('(max-width:760px)');
+function sidebar(open) {
+  document.body.classList.toggle('collapsed', !mobile.matches && !open);
+  document.body.classList.toggle('mobile-open', mobile.matches && open);
+  $('sidebar').inert = !open;
+  $('side').setAttribute('aria-expanded', String(open));
+}
+function panel(id) {
+  sidebar(true);
+  $(id).open = true;
+  $(id).scrollIntoView({block:'nearest'});
+}
+function resizeQuestion() {
+  const q = $('question');
+  q.style.height = 'auto';
+  q.style.height = Math.min(145, q.scrollHeight) + 'px';
+}
+function filterOutputs() {
+  for (const item of $('recent').children) item.hidden = !item.textContent.toLowerCase().includes($('filter').value.toLowerCase());
+}
+sidebar(!mobile.matches);
+mobile.addEventListener('change', () => sidebar(!mobile.matches));
+$('side').onclick = () => sidebar($('sidebar').inert);
+$('shade').onclick = $('close-side').onclick = () => sidebar(false);
+$('add').onclick = $('selection-hint').onclick = () => panel('library');
+$('options').onclick = () => panel('research');
+$('editor-toggle').onclick = () => {
+  $('output-editor').open = !$('output-editor').open;
+  if (mobile.matches) sidebar(false);
+};
+$('search-toggle').onclick = () => {
+  $('filter').hidden = !$('filter').hidden;
+  $('filter').value = ''; filterOutputs();
+  if (!$('filter').hidden) $('filter').focus();
+};
+$('filter').oninput = filterOutputs;
+$('question').oninput = resizeQuestion;
+$('clear').onclick = () => {
+  $('output-editor').open = false; $('question').value = ''; resizeQuestion();
+  turns.length=0; window.speechSynthesis?.cancel(); $('task').value = 'general'; sync(); notice();
+  if (mobile.matches) sidebar(false);
+  $('question').focus();
+};
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (mobile.matches && !$('sidebar').inert) sidebar(false);
+    else $('output-editor').open = false;
+  }
+});
+for (const btn of document.querySelectorAll('[data-task]')) btn.onclick = () => {
+  if (state.busy) return;
+  $('task').value = btn.dataset.task; sync();
+  $('question').value = {quiz:'Create a practice quiz with an answer key.',summary:'Summarize the main points in my notes.',compare:'Compare the selected documents and cite their differences.'}[btn.dataset.task];
+  resizeQuestion(); $('question').focus();
+  if (state.selected.size < (btn.dataset.task === 'compare' ? 2 : 1)) panel('library');
+};
+
+function copyControl(text, label) {
+  const button = el('button', label, 'copy-action');
+  button.type = 'button';
+  button.setAttribute('aria-live','polite');
+  let timer;
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = 'Copied ✓';
+    } catch {
+      const field = el('textarea');
+      field.value = text;
+      field.className = 'clipboard-field';
+      document.body.append(field);
+      field.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch {}
+      field.remove(); button.focus();
+      button.textContent = ok ? 'Copied ✓' : 'Copy unavailable';
+    }
+    clearTimeout(timer);
+    timer = setTimeout(()=>button.textContent=label,1800);
+  };
+  return button;
+}
+function formattedReply(raw) {
+  const root = el('div', undefined, 'reply-body');
+  const answer = el('div', undefined, 'answer');
+  const lines = raw.replace(/\r\n?/g,'\n').split('\n');
+  let prose = [], hint = '';
+  function flush() {
+    if (prose.length) {
+      const text = prose.join('\n');
+      if (text.trim()) answer.append(el('div',text,'reply-prose'));
+      hint = text.trim().split('\n').pop().replace(/[*#_:\s]/g,'').toLowerCase();
+      prose = [];
+    }
+  }
+  for (let i=0; i<lines.length; i++) {
+    const match = lines[i].match(/^\s*(\x60{3,}|~{3,})\s*([^\s\x60~]*)[^\x60~]*$/);
+    if (!match) { prose.push(lines[i]); continue; }
+    flush();
+    const lang = match[2].toLowerCase(), body=[];
+    const end = new RegExp('^\\s*' + match[1][0] + '{'+match[1].length+',}\\s*$');
+    while (++i<lines.length && !end.test(lines[i])) body.push(lines[i]);
+    const afterCommand = answer.lastElementChild?.classList.contains('terminal');
+    const output = (afterCommand && !lang && !hint) || /^(output|stdout|stderr|result|expected-output)$/.test(lang) ||
+      (/(output|results?)$/.test(hint) && /^(text|plaintext|console|bash|sh)?$/.test(lang));
+    const terminal = !output && /^(bash|shell|sh|zsh|terminal|console|cmd|powershell|fish|ps1|shell-session)$/.test(lang);
+    const kind = output ? 'output' : terminal ? 'terminal' : 'code';
+    const title = output ? 'Expected output' : terminal ? 'Terminal' : lang || 'Code';
+    const box = el('section',undefined,'snippet '+kind);
+    const bar = el('div',undefined,'snippet-bar');
+    const value = body.join('\n');
+    bar.append(el('span',title),copyControl(value,terminal?'Copy commands':output?'Copy output':'Copy code'));
+    const pre = el('pre'); pre.tabIndex=0; pre.append(el('code',value));
+    box.append(bar,pre);answer.append(box);hint='';
+  }
+  flush(); root.append(answer,copyControl(raw,'Copy response'));return root;
 }

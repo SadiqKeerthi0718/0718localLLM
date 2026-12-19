@@ -90,7 +90,7 @@ def poll(server, job_id):
 
 def test_static_routes_and_missing_job(server):
     status, body = request(server, "/")
-    assert status == 200 and b"Answers with evidence." in body
+    assert status == 200 and b"Ready when you are." in body
     for path in ["/app.js", "/style.css"]:
         assert request(server, path)[0] == 200
     assert request(server, "/api/jobs/missing")[0] == 404

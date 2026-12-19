@@ -38,6 +38,7 @@ class Workspace:
         self.connections = AppConnections()
         self.embedder = None
         self.verifier = None
+        self.reranker = None
         self._index_cache = None
         self._last_retrieval_stats = {}
         self.base_url = os.environ.get("AEG_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
@@ -54,9 +55,9 @@ class Workspace:
 
     def health(self):
         status = {"ollama": False, "models": [], "default_model": None, "document_count": len(self.documents())}
-        status.update(application_build="citation_audit_v1_tasks_v1_apps_v1_routing_v2_cache_v1",
+        status.update(application_build="visual_memory_v2",
                       routing_policy="heuristic_v2",
-                      prompt_profile="concise_grounded_v3_citation_check", retrieval_cache="single_corpus_3000_chunks")
+                      prompt_profile="grounded_v4_parts", retrieval_cache="single_corpus_3000_chunks")
         try:
             with urllib.request.urlopen(self.base_url + "/api/tags", timeout=3) as response:
                 payload = json.load(response)
@@ -65,7 +66,7 @@ class Workspace:
                     return status
                 names = list(dict.fromkeys(
                     m["name"] for m in entries
-                    if isinstance(m, dict) and isinstance(m.get("name"), str) and m["name"].strip()
+                    if isinstance(m, dict) and isinstance(m.get("name"), str) and m["name"].strip() and not m["name"].startswith("moondream:")
                 ))
             preferred = next((name for name in ("qwen3:4b", INSTRUCT_MODEL) if name in names), None)
             configured = os.environ.get("AEG_MODEL")
@@ -82,7 +83,7 @@ class Workspace:
             self.embedder = BGEEmbedder()
         return self.embedder
 
-    def ingest(self, name: str, content: bytes):
+    def ingest(self, name: str, content: bytes, vision=False):
         import numpy as np
         from src.ingestion.pdf_loader import PDFLoader
         from src.ingestion.chunker import chunk_document
@@ -94,13 +95,16 @@ class Workspace:
         target = self.state / (digest + ".pdf")
         target.write_bytes(content)
         try:
-            doc = PDFLoader().load(target)
+            loader = PDFLoader(layout=True, vision=vision)
+            doc = loader.load(target)
             doc.filename = name
             chunks = chunk_document(doc)
             if not chunks:
                 raise AppError("This PDF has no extractable text. Apply OCR or choose a text PDF.")
             if len(chunks) > 3000:
                 raise AppError("This document exceeds the local limit of 3,000 chunks.")
+            chunks = [replace(c, text="[Contains unverified visual interpretation] " + c.text)
+                      if c.page_number in loader.stats["captions"] else c for c in chunks]
             vectors = self._embedder().embed_batch([c.text for c in chunks])
             buffer = io.BytesIO()
             np.save(buffer, vectors, allow_pickle=False)
@@ -113,6 +117,7 @@ class Workspace:
             return {
                 "document": next(d for d in self.documents() if d["id"] == digest),
                 "duplicate": False,
+                "visuals": loader.stats,
                 "scanned_pages": doc.scanned_page_numbers,
             }
         except Exception as exc:
@@ -140,6 +145,10 @@ class Workspace:
 
         from src.application.tasks import resolve_task
 
+        import psutil
+        started = time.perf_counter()
+        process = psutil.Process()
+        before = process.memory_info().rss
         task = resolve_task(question, task)
         if task == "compare" and len(document_ids) < 2:
             raise AppError("Select at least two documents for document comparison.")
@@ -148,13 +157,20 @@ class Workspace:
         health = self.health()
         if not health["ollama"]:
             raise AppError("Ollama is unavailable. Start Ollama and try again.")
-        result = run_mode(
-            question, document_ids, mode, model, large_model, health["models"],
-            retrieve=lambda: self._retrieve(question, document_ids, retrieval),
-            answer=lambda selected, prepared, draft=None: self._answer(
-                question, *prepared, verify, selected, draft=draft, task=task),
-            release=self._release_model,
-        )
+        from src.application.memory import MemoryProbe
+        with MemoryProbe() as probe:
+            result = run_mode(
+                question, document_ids, mode, model, large_model, health["models"],
+                retrieve=lambda: self._retrieve(question, document_ids, retrieval, task)
+                if task in {"summary", "quiz", "questions", "compare"} else self._retrieve(question, document_ids, retrieval),
+                answer=lambda selected, prepared, draft=None: self._answer(
+                    question, *prepared, verify, selected, draft=draft, task=task),
+                release=self._release_model,
+            )
+        self._last_retrieval_stats.update(
+            sampled_peak_mib=probe.report(),
+            request_seconds=round(time.perf_counter() - started, 3),
+            rss_start_mb=round(before / 1048576, 1), rss_end_mb=round(process.memory_info().rss / 1048576, 1))
         result["retrieval_performance"] = dict(self._last_retrieval_stats)
         result["task_type"] = task
         return result
@@ -213,9 +229,11 @@ class Workspace:
         sparse = BM25Store()
         sparse.add(ids, [c["text"] for c in chunks], metadata)
         hybrid = HybridRetriever(self._embedder(), dense, sparse)
+        from src.retrieval.hybrid_retriever import HybridSearchResult
+        hybrid.coverage_entries = [HybridSearchResult(i, 0., m["text"], m) for i, m in zip(ids, metadata)]
         return hybrid, len(chunks)
 
-    def _retrieve(self, question, document_ids, retrieval):
+    def _retrieve(self, question, document_ids, retrieval, task="qa"):
         from src.retrieval.router import AdaptiveRetrievalRouter
         from src.retrieval.reranker import CrossEncoderReranker
 
@@ -234,13 +252,30 @@ class Workspace:
         setup_seconds = time.perf_counter() - start
         routed = None
         if retrieval == "adaptive":
+            if self.reranker is None:
+                self.reranker = CrossEncoderReranker()
             router = AdaptiveRetrievalRouter(
-                hybrid, CrossEncoderReranker(), config_path=ROOT / "configs/router_config.yaml"
+                hybrid, self.reranker, config_path=ROOT / "configs/router_config.yaml"
             )
-            routed = router.route_and_retrieve(question)
+            router.allow_reranker_cold_start = True
+            try:
+                routed = router.route_and_retrieve(question)
+            except (RuntimeError, OSError):
+                from src.retrieval.router import RetrievalStrategy
+                if router.decide_strategy(question).initial_strategy != RetrievalStrategy.HYBRID_RERANKED:
+                    raise
+                import logging
+                logging.exception("Adaptive reranking failed, retrying without the cross-encoder")
+                router.reranker = None
+                routed = router.route_and_retrieve(question)
             evidence = routed.results
         else:
             evidence = hybrid.retrieve(question, final_top_k=5)
+        if task in {"summary", "quiz", "questions", "compare"}:
+            from src.application.coverage import diversify
+            evidence = diversify(evidence, hybrid.coverage_entries)
+            if routed:
+                routed = replace(routed, results=evidence)
         self._last_retrieval_stats = dict(
             index_cache_hit=hit, indexed_chunks=count,
             index_setup_seconds=round(setup_seconds, 6),
@@ -304,6 +339,9 @@ class Workspace:
         from src.application.citation_audit import mapped_evidence
 
         result = generation.to_dict()
+        if any("unverified visual interpretation" in item.text for item in evidence):
+            citation_warnings = list(citation_warnings) + [
+                "Retrieved evidence includes AI image descriptions. Check the original page before relying on them."]
         result.update(raw_answer=raw_answer, citation_warnings=citation_warnings,
                       verification_profile="guarded_qa_v1", prompt_profile=PROFILE)
         result.update(
@@ -365,6 +403,8 @@ class Workspace:
         response = client.generate(question, system_prompt=(
             "You are a coding assistant. Generate or explain code as requested. Put runnable code in a fenced "
             "code block with the correct language. Do not claim you ran code, changed files or controlled apps. "
+            "For coding replies, use separate Markdown fences with language labels for code, bash for terminal commands "
+            "without prompt symbols, and output for expected results. Never imply execution. "
             "For simple calculation requests, prefer assignments, arithmetic and print without imports or loops. "
             "Identify assumptions and limitations. Uploaded documents are not consulted for this task."
         ))

@@ -1,0 +1,554 @@
+[
+  {
+    "question": "What does json.dumps do?",
+    "file": "json.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does json.loads do?",
+    "file": "json.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does json.dump do?",
+    "file": "json.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does json.load do?",
+    "file": "json.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does json.JSONDecoder do?",
+    "file": "json.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does re.search do?",
+    "file": "re.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does re.match do?",
+    "file": "re.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does re.sub do?",
+    "file": "re.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does re.split do?",
+    "file": "re.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does re.findall do?",
+    "file": "re.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does os.getcwd do?",
+    "file": "os.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does os.listdir do?",
+    "file": "os.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does os.mkdir do?",
+    "file": "os.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does os.walk do?",
+    "file": "os.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does os.rename do?",
+    "file": "os.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does os.path.join do?",
+    "file": "os.path.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does os.path.exists do?",
+    "file": "os.path.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does os.path.basename do?",
+    "file": "os.path.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does os.path.dirname do?",
+    "file": "os.path.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does os.path.splitext do?",
+    "file": "os.path.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does random.choice do?",
+    "file": "random.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does random.choices do?",
+    "file": "random.pdf",
+    "page": 2,
+    "hybrid": 2,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does random.sample do?",
+    "file": "random.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does random.randint do?",
+    "file": "random.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does random.shuffle do?",
+    "file": "random.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does textwrap.fill do?",
+    "file": "textwrap.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does textwrap.wrap do?",
+    "file": "textwrap.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does textwrap.indent do?",
+    "file": "textwrap.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does textwrap.dedent do?",
+    "file": "textwrap.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does textwrap.shorten do?",
+    "file": "textwrap.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does csv.reader do?",
+    "file": "csv.pdf",
+    "page": 1,
+    "hybrid": 2,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does csv.writer do?",
+    "file": "csv.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does csv.DictReader do?",
+    "file": "csv.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does csv.DictWriter do?",
+    "file": "csv.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does csv.Sniffer do?",
+    "file": "csv.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does glob.glob do?",
+    "file": "glob.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does glob.iglob do?",
+    "file": "glob.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does glob.escape do?",
+    "file": "glob.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does calendar.isleap do?",
+    "file": "calendar.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does calendar.leapdays do?",
+    "file": "calendar.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does calendar.weekday do?",
+    "file": "calendar.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does calendar.monthrange do?",
+    "file": "calendar.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does calendar.monthcalendar do?",
+    "file": "calendar.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does bisect.bisect_left do?",
+    "file": "bisect.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does bisect.bisect_right do?",
+    "file": "bisect.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does bisect.insort_left do?",
+    "file": "bisect.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does bisect.insort_right do?",
+    "file": "bisect.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does copy.copy do?",
+    "file": "copy.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does copy.deepcopy do?",
+    "file": "copy.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does time.time do?",
+    "file": "time.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does time.sleep do?",
+    "file": "time.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does time.gmtime do?",
+    "file": "time.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does time.localtime do?",
+    "file": "time.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does time.strftime do?",
+    "file": "time.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does collections.Counter do?",
+    "file": "collections.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does collections.deque do?",
+    "file": "collections.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does collections.defaultdict do?",
+    "file": "collections.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does collections.namedtuple do?",
+    "file": "collections.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does collections.ChainMap do?",
+    "file": "collections.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does contextlib.contextmanager do?",
+    "file": "contextlib.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does contextlib.closing do?",
+    "file": "contextlib.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does contextlib.suppress do?",
+    "file": "contextlib.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does contextlib.redirect_stdout do?",
+    "file": "contextlib.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does contextlib.ExitStack do?",
+    "file": "contextlib.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does heapq.heappush do?",
+    "file": "heapq.pdf",
+    "page": 1,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does heapq.heappop do?",
+    "file": "heapq.pdf",
+    "page": 2,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does heapq.heapify do?",
+    "file": "heapq.pdf",
+    "page": 3,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does heapq.nlargest do?",
+    "file": "heapq.pdf",
+    "page": 4,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  },
+  {
+    "question": "What does heapq.nsmallest do?",
+    "file": "heapq.pdf",
+    "page": 5,
+    "hybrid": 1,
+    "stock": 1,
+    "tuned": 1
+  }
+]

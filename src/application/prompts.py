@@ -4,7 +4,7 @@ from xml.sax.saxutils import escape
 
 from src.generation.prompt_builder import PromptBuilder
 
-PROFILE = "concise_grounded_v3_citation_check"
+PROFILE = "grounded_v4_parts"
 
 
 class AppPromptBuilder(PromptBuilder):
@@ -33,6 +33,9 @@ class AppPromptBuilder(PromptBuilder):
             "\nSOURCE-ID CHECK: Use the identifier on the exact evidence block containing supporting wording. "
             "A block about the same topic is not enough. Check every attached identifier separately. "
             "Do not attach a source tag to a refusal or to a statement that information is missing. "
+            "For multipart questions, check each request separately before writing. Give the supported "
+            "answer first even when a second request needs unavailable or current data. Include each "
+            "requested step in the order given by its source. "
             "Preserve negation, conditions and scope; do not present one document's claim as another's."
         )
         if self.task != "qa":

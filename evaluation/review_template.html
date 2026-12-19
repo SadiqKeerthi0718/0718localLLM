@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AEG-RAG · Independent review</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:30px 18px 60px;max-width:940px;font:15px/1.55 -apple-system,BlinkMacSystemFont,sans-serif;color:#192c40;background:#f4f6f9}
+header,nav,.line,label,.tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:-.7px}h2{font-size:21px;margin:16px 0}h3,small{font-size:13px;color:#50647b}small{font-weight:600}section,details,textarea{background:white;padding:16px 20px;margin:10px 0;border:1px solid #dce3ec;border-radius:15px}article,details p{white-space:pre-wrap;overflow-wrap:anywhere}button,select,input,textarea{font:inherit;color:inherit;border:1px solid #cad4df;background:white;border-radius:9px;padding:8px 12px;max-width:100%}button,summary,select{cursor:pointer}button:hover{background:#e8eff5}button:disabled{opacity:.45;cursor:default}#save,#next{background:#163f46;color:white}#save:hover,#next:hover{background:#235960}textarea{width:100%;resize:vertical}nav{position:sticky;top:0;background:#f4f6f9f7;padding:10px 0;border-bottom:1px solid #dae2eb;z-index:2}progress{width:100%;height:11px;accent-color:#08786c;display:block;margin:10px 0 15px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}.metric{font-size:13px;display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #edf1f4;padding:5px 0}.metric b{white-space:nowrap}#accuracy{font-size:25px;color:#096e62}#status{color:#0d7464;font-size:13px}#status.warn{color:#a43c13;font-weight:600}.tools{margin:15px 0}.tools input{flex:1;min-width:135px}#grades label{margin:8px 0}summary{font-weight:550}details p{margin-top:12px}#dash p,#rubric{color:#54667b;font-size:14px}#dash p{margin-top:10px}#answer{margin-top:6px}#grades select{width:165px}
+@media(max-width:620px){body{padding:14px 12px 45px}.grid{grid-template-columns:1fr;gap:0}section,details{padding:12px}button,select{padding:7px;font-size:14px}#grades label{display:grid;grid-template-columns:1fr 125px}#grades select{width:125px}nav{gap:5px}#jump{width:100%}h1{font-size:22px}}
+</style>
+<header><div><small>AEG-RAG / EVALUATION</small><h1>Independent answer review</h1></div><span id="status" role="status"></span></header>
+<div class="tools"><input id="who" aria-label="Reviewer name" placeholder="Reviewer name" autocomplete="off"><input type="file" id="resume" accept=".json" hidden><button id="import">Import grades</button><button id="save">Export grades</button></div>
+<section id="dash"><div class="line"><strong id="progress"></strong><small id="remaining"></small></div><progress id="bar" aria-label="Completed reviews"></progress>
+<div class="line"><h3>Live accuracy · answers passing all applicable checks</h3><strong id="accuracy">—</strong></div>
+<div class="grid" id="metrics"></div>
+<p id="explain"></p><p>Only named, completed reviews count. Pending grades and non-applicable checks are excluded. Autosave stays in this browser on this Mac. Export a backup before switching browsers or moving this file.</p></section>
+<nav><button id="prev">Previous</button><b id="count"></b><button id="next">Next</button><button id="jump">Next pending</button></nav>
+<h2 id="question"></h2><section><h3>Model answer</h3><article id="answer"></article></section><h3>Expand the evidence to check citations</h3><div id="sources"></div><section id="rubric"></section><section id="grades"></section><label for="notes">Reviewer notes</label><textarea id="notes" rows="3" placeholder="Optional observations"></textarea>
+<script>
+const items=__REVIEW_ITEMS__;
+const get=id=>document.getElementById(id),key='aeg.review.__RUN_KEY__.v1';
+const labels={required_facts_complete:'Required facts complete',citations_match_claims:'Citations match claims',missing_info_handled:'Missing information handled',no_unsupported_additions:'No unsupported additions'};
+const names={pass:'Pass',fail:'Fail',not_applicable:'Not applicable'};
+let i=0,blocked=false,last=null;
+const rows=()=>items.map(x=>x.review);
+const complete=r=>Boolean(r.reviewer?.trim())&&Object.values(r.criteria).every(Boolean);
+function rate(p,n){return n?(100*p/n).toFixed(1)+'%':'—'}
+function dashboard(){
+ const done=rows().filter(complete),eligible=done.filter(r=>Object.values(r.criteria).some(v=>v!=='not_applicable'));
+ const passed=eligible.filter(r=>!Object.values(r.criteria).includes('fail')).length;
+ get('bar').max=items.length;get('bar').value=done.length;
+ get('progress').textContent=done.length+' of '+items.length+' completed';
+ get('remaining').textContent=(items.length-done.length)+' pending';
+ get('accuracy').textContent=rate(passed,eligible.length);
+ get('explain').textContent=passed+' of '+eligible.length+' scorable answers passed. '+(done.length-eligible.length)+' marked entirely not applicable.';
+ get('metrics').replaceChildren();
+ for(const [k,title] of Object.entries(labels)){
+ const grades=done.map(r=>r.criteria[k]).filter(v=>v!=='not_applicable'),p=grades.filter(v=>v==='pass').length;
+ const d=document.createElement('div'),b=document.createElement('b');d.className='metric';
+ b.textContent=rate(p,grades.length)+' · '+p+'/'+grades.length;d.append(title,b);get('metrics').append(d)}
+ get('jump').disabled=done.length===items.length;
+}
+function status(text,warn=false){get('status').textContent=text;get('status').classList.toggle('warn',warn)}
+function save(){
+ dashboard();
+ if(blocked)return;
+ try{
+ if(localStorage.getItem(key)!==last){blocked=true;status('Another tab changed this review. Export your edits before reloading.',true);return}
+ const value=JSON.stringify({i,who:get('who').value,rows:rows()});
+ localStorage.setItem(key,value);last=value;status('Saved locally · '+new Date().toLocaleTimeString())
+ }catch{status('Autosave unavailable. Export grades before closing.',true)}
+}
+function validate(list){
+ if(!Array.isArray(list)||list.length!==items.length)throw Error();
+ return rows().map(orig=>{
+ const r=list.find(x=>x.result_id===orig.result_id);
+ if(!r||['model','case_id','prompt_sha256'].some(k=>orig[k]!==r[k])||
+ !(r.reviewer===null||typeof r.reviewer==='string')||typeof r.notes!=='string'||
+ Object.keys(r.criteria).length!==4||Object.keys(labels).some(k=>r.criteria[k]!==null&&!Object.hasOwn(names,r.criteria[k])))throw Error();
+ return {...orig,notes:r.notes,reviewer:r.reviewer,criteria:{...r.criteria}}
+ })
+}
+function restore(list,who,index){
+ list.forEach((r,j)=>items[j].review=r);get('who').value=who||'';priorName=get('who').value.trim();i=Number.isInteger(index)&&items[index]?index:0;draw()
+}
+function go(j){i=j;draw();save();get('question').scrollIntoView({block:'center'})}
+get('prev').onclick=()=>go(i-1);get('next').onclick=()=>go(i+1);
+get('jump').onclick=()=>{for(let n=1;n<=items.length;n++){const j=(i+n)%items.length;if(!complete(items[j].review)){go(j);break}}};
+let priorName=get('who').value.trim();
+get('who').oninput=()=>{const name=get('who').value.trim();for(const r of rows())if((!r.reviewer||r.reviewer===priorName)&&Object.values(r.criteria).some(Boolean))r.reviewer=name;priorName=name;save()};
+get('save').onclick=()=>{let a=document.createElement('a');a.download='human_review.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(rows(),null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+get('import').onclick=()=>get('resume').click();
+get('resume').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{const list=validate(JSON.parse(await file.text()));
+ if((last||blocked||rows().some(r=>r.notes||Object.values(r.criteria).some(Boolean)))&&!confirm('Replace current grades and notes with this export?'))return;
+ restore(list,list.find(r=>r.reviewer)?.reviewer,list.findIndex(r=>!complete(r)));
+ blocked=false;try{last=localStorage.getItem(key)}catch{}save()
+ }catch{alert('Invalid review file. Choose the matching review JSON export.')}finally{e.target.value=''}
+};
+draw();
+try{last=localStorage.getItem(key);if(last){const saved=JSON.parse(last);restore(validate(saved.rows),saved.who,saved.i);status('Restored from this browser')}else status('Autosave on')}
+catch{blocked=true;status('Cannot restore local data. Export edits before closing.',true)}
+function draw(){
+const r=items[i],c=r.case;
+get('count').textContent=(i+1)+' / '+items.length;
+get('prev').disabled=i===0;get('next').disabled=i===items.length-1;
+get('question').textContent=c.question;get('answer').textContent=r.answer;
+get('sources').replaceChildren(); c.evidence.forEach((s,j)=>{let d=document.createElement('details'),a=document.createElement('summary'),p=document.createElement('article');a.textContent='[S'+(j+1)+'] '+s.metadata.filename+' · page '+s.metadata.page_number;p.textContent=s.text;d.append(a,p);get('sources').append(d)});
+get('rubric').textContent=c.required_facts.map(x=>x.description).join(' • ')||'Check that the answer declines unsupported information.';
+get('grades').replaceChildren();for(let k of Object.keys(r.review.criteria)){
+let l=document.createElement('label'),s=document.createElement('select');l.textContent=labels[k];
+for(let v of ['','pass','fail','not_applicable'])s.add(new Option(names[v]||'Pending',v));
+s.value=r.review.criteria[k]||'';s.onchange=()=>{r.review.criteria[k]=s.value||null;r.review.reviewer=get('who').value.trim();save()};l.append(s);get('grades').append(l)}
+get('notes').value=r.review.notes;get('notes').oninput=e=>{r.review.notes=e.target.value;save()};dashboard()}
+</script>

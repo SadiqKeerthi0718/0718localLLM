@@ -81,3 +81,15 @@ def test_saving_generated_output_does_not_invalidate_corpus(workspace):
     workspace.artifacts.save("Revision notes", "A nonce is changed by miners.")
     workspace._retrieve("nonce", ["a"], "hybrid")
     assert workspace._last_retrieval_stats["index_cache_hit"] is True
+
+
+def test_study_coverage_preserves_matches_and_reaches_other_pages():
+    from src.application.coverage import diversify
+    from src.retrieval.hybrid_retriever import HybridSearchResult
+    corpus = [HybridSearchResult(doc + str(i), 0, "text", {"document_id": doc, "page_number": i})
+              for doc in ("a", "b") for i in range(1, 21)]
+    selected = diversify(corpus[:5], corpus)
+    assert selected[0] == corpus[0]
+    assert {x.metadata["document_id"] for x in selected} == {"a", "b"}
+    assert max(x.metadata["page_number"] for x in selected) == 20
+    assert len({x.chunk_id for x in selected}) == 5

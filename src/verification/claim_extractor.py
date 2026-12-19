@@ -666,6 +666,10 @@ class ClaimExtractor:
     def _is_predicate_at(self, tokens: list[str], index: int) -> bool:
         """Avoid treating determiner-led 'a change' noun phrases as predicates."""
         token = tokens[index].lower().strip(".,;:?!'\"")
+        if token in {"name", "names", "denote", "denotes", "modify", "modifies"}:
+            return (0 < index < len(tokens) - 1 and
+                    tokens[index - 1].lower() in {"noun", "nouns", "pronouns", "adjectives", "adverbs",
+                                                  "verbs", "verb", "adjective", "adverb", "pronoun"})
         if token in {"change", "changes"} and not index:
             return False
         if token in {"change", "changes"} and index:

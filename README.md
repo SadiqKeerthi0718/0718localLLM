@@ -23,7 +23,7 @@ For a standalone package check, run `.venv/bin/python -m src.application.readine
 Start Ollama separately with `ollama serve` if using the Python command.
 The launcher starts Ollama when the CLI is installed and the daemon is offline.
 
-Upload a text PDF (maximum 20 MB / 3,000 extracted chunks), select its checkbox,
+Upload a PDF (maximum 20 MB / 3,000 extracted chunks), select its checkbox,
 choose a locally installed model, and ask a question. Sources expose page numbers,
 extracted passages, and links to the original PDF. Optional NLI checks display
 individual claim verdicts; no overall correctness guarantee is implied.
@@ -58,8 +58,8 @@ validation, not a proven improvement. An explicit `AEG_MODEL` environment variab
 selects the default, and `AEG_OLLAMA_URL` changes the local Ollama endpoint.
 
 The embedding, reranking, and NLI weights must be cached or downloadable on first use.
-Scanned PDFs require external OCR. The application queues at most four tasks and
-runs ML work sequentially to limit memory contention. Adaptive mode retains the
+On new uploads, macOS Vision attempts OCR for image pages with fewer than five text characters. Swift command line tools are required for OCR. Review extracted passages for errors. The application queues at most four tasks and
+runs ML work sequentially to limit memory contention. Adaptive mode can now load and reuse the reranker when budgets allow. The research router retains the
 existing no-cold-start reranker policy; it may skip reranking.
 
 ### Verification and known limits
@@ -422,7 +422,7 @@ Restart the server and reload before trying the new panel.
 
 ### Citation audit and development evaluation
 
-Application answers use `concise_grounded_v3_citation_check`, which explicitly asks
+Application answers use `grounded_v4_parts`, which explicitly asks
 for source identifiers from the supporting block and preserves negation/conditions.
 The verifier's original verdicts and thresholds remain unchanged. A separate audit
 checks at most three flagged/uncited claims against at most three alternative
@@ -463,3 +463,21 @@ application to activate the new answer prompt and citation-audit interface.
 The completed 48-trial development run and known limitations are documented in
 `evaluation/latest_run_summary.md`. All factual/citation grades remain pending
 human review; the audit cannot detect claims missed by the extractor.
+
+### December application changes
+
+Study tasks retain a leading match and sample other pages and documents within five passages. This can include off-topic pages and cannot guarantee full coverage. Native PDF extraction uses spatial sorting. Existing indexes keep their previous extraction. OCR can be slow on the first scanned page and unreadable pages are flagged. Tables and diagrams need manual checking.
+
+The performance panel reports elapsed time inside the document answer service, excluding queueing, upload, artifact saving and browser rendering. Memory readings are Python process RSS at the start and end, excluding separate Ollama memory and transient peaks. See [the development review](evaluation/upgrade_review.md).
+
+### Local chat interface and document analysis
+
+Use + to open Documents, select an existing PDF or upload a new one. Enable image descriptions before uploading to run moondream:latest locally on up to six illustrated pages. Install the optional model with `ollama pull moondream`. Generated descriptions can contain errors. Check the original pages. Native ruled tables are extracted separately and skip captioning. Previously indexed PDFs retain their original text. Recent outputs opens saved revisions. Enter sends, Shift+Enter inserts a line, and Escape closes the mobile sidebar or editor.
+
+Document answers report sampled Python and local Ollama RSS. The combined figure adds concurrent samples and may double count shared pages. Loaded model sizes from local Ollama appear separately and should not be added to RSS. Short peaks between samples may be missed.
+
+Run `python -m scripts.tune_relevance` then `python -m scripts.reference_eval` from the project environment to reproduce the MiniLM scoring layer experiment. The checkpoint stays in .aeg_workspace/reference-ranker. The application retains the original reranker because the candidate tied its top-one results. The reference benchmark uses Python module documentation rendered into PDFs and measures page lookup only.
+
+### General chat
+
+Start a new chat without a PDF to use the selected Ollama model. The browser initially prefers the installed Qwen 4B Instruct model. Selecting a document switches to study mode. General chat sends up to six recent general exchanges within 5,000 characters. Reload or start a new chat to clear this history. It has no document verification or web access. Read aloud requires an installed English voice exposed by the browser. For local American pronunciation hints, install the optional dictionary using `.venv/bin/python -m pip install --target .aeg_workspace/lexicon cmudict` before starting the app.
