@@ -267,3 +267,24 @@ Live browser verification of this update remains pending application restart.
 - This environment uses Linux CPU dependencies; it does not validate M4 performance
   or the user's live Ollama models. Browser installation was blocked by the network;
   visual browser inspection and live model inference remain unverified.
+
+## December 19, 2026 startup and workspace reliability
+
+- Restored all 157 blobs from GitHub main a9479ba and verified their Git content hashes before editing.
+- Added a dependency metadata check, /api/readiness endpoint, launcher check, and
+  a visible setup panel that distinguishes the web server from Ollama/model availability.
+- Model discovery tolerates malformed daemon replies, invalid entries, and duplicate tags
+  while retaining the established default model and explicit installed overrides.
+- Refreshed typography, spacing, contrast, and status UI. Connection errors disable
+  AI submission; secondary panel failures do not hide the document workspace.
+- Regression run: 670 tests passed outside the dataset schema module; 19 schema tests
+  passed, with four source-PDF integrity cases deselected because the private PDFs are absent.
+- New readiness and malformed-model tests passed. DOM interaction smoke checks
+  passed with jsdom and controlled API responses (not live inference).
+- Live loopback HTTP checks succeeded for static assets, health, readiness,
+  documents, saved artifacts, capabilities, calculator, revision history and PDF export;
+  cross-origin access was correctly refused. Python compilation and JS syntax passed.
+- All runtime package metadata checks passed in this Linux CPU environment.
+  Ollama and its model weights are absent. The separate cloud browser could not
+  reach the isolated loopback listener; desktop/mobile visual validation and
+  actual Qwen 4B/8B inference on Apple Silicon remain pending.

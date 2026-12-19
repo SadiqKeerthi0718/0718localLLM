@@ -14,6 +14,12 @@ Double-click **Launch.command**, or run from the project root:
 ```
 
 Open http://127.0.0.1:8765. Keep the terminal running.
+
+The server is loopback-only: the address works on the computer running AEG-RAG,
+not on other devices. The launcher and System readiness panel check installed
+Python package metadata and Ollama model discovery without loading weights.
+A running server or passing setup check does not prove live inference readiness.
+For a standalone package check, run `.venv/bin/python -m src.application.readiness`.
 Start Ollama separately with `ollama serve` if using the Python command.
 The launcher starts Ollama when the CLI is installed and the daemon is offline.
 

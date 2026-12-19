@@ -44,3 +44,47 @@ form:focus-within { border-color: #52846b; box-shadow: 0 0 0 3px #23654f12; }
 .skip-link:focus { top: 12px; }
 @media (max-width: 590px) { .welcome h2 { font-size: 30px; } .prompt-suggestions { flex-direction: column; } .output-editor { margin: 0 0 12px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+
+/* Exam and research workspace — accessible contrast and a clearer reading hierarchy. */
+:root { --green:#226c59; --muted:#60716b; --line:#dce5df; color:#20362e; background:#f3f6f4; }
+body { background:#f3f6f4; }
+.app { grid-template-columns:320px minmax(0,1fr); }
+aside { background:#f7faf8; padding:25px 22px; border-right:1px solid #dbe5de; }
+.brand { color:#173c2e; font-size:25px; letter-spacing:-1px; gap:3px; }
+.logo { background:#226c59; border-radius:12px; height:40px; width:40px; box-shadow:0 4px 12px #226c5920; font:bold 23px Georgia; }
+.workspace-tag { color:#60716b; font-size:12px; letter-spacing:0; margin:10px 0 24px; }
+h2 { font-size:15px; }
+.section-title>span { background:#e2ece6; color:#275d48; }
+.upload { background:#edf5f0; border:1px dashed #92b6a2; border-radius:12px; }
+.upload:hover { border-color:#226c59; background:#e3f0e9; }
+.settings { margin-top:24px; padding-top:20px; }
+.settings>label:not(.toggle), .saved-work>label { color:#425d50; font-size:12px; }
+select { min-height:38px; border-color:#d4e1d8; color:#244b39; background:#fff; font-size:12px; }
+main { background:#fff; padding:30px clamp(18px,5vw,80px) 18px; }
+header { padding-bottom:20px; }
+h1 { font:650 28px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; margin:0; letter-spacing:-.9px; }
+.local-badge { font-size:11px; color:#805d21; background:#fff6e6; border-color:#efdcb5; }
+.engine-ready { color:#226c59; background:#eaf7ee; border-color:#c4e5ce; }
+.readiness-panel { flex-shrink:0; margin:14px 0 0; padding:10px 14px; background:#f6faf7; border-color:#dce8df; }
+.readiness-panel summary { font-size:12px; color:#2e5c43; }
+.readiness-panel p { margin:7px 0 1px; line-height:1.6; font-size:12px; }
+.setup-required { background:#fffaf0; border-color:#eadcb9; }
+.setup-required summary { color:#765723; }
+.welcome { min-height:100%; padding:24px 0; max-width:690px; margin:auto; }
+.orb { transform:none; border-radius:22px; color:#226c59; background:#e5f3e9; font:700 35px Georgia; width:68px;height:68px; margin-bottom:20px; }
+.welcome h2 { color:#203e30; font:650 clamp(26px,4vw,42px)/1.13 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:-1.5px; }
+.welcome p { margin:16px 0 12px; max-width:440px; line-height:1.65; font-size:15px; color:#53685c; }
+.prompt-suggestions { margin-top:16px; }
+.prompt-suggestions button { font-size:13px; padding:12px 15px; color:#24523d; }
+.composer-area form { box-shadow:0 8px 28px #173c2e0b; border-radius:17px; border-color:#d2e1d7; }
+textarea { font-size:15px; }
+.composer-bottom>span,.under-composer { color:#62776a; font-size:11px; }
+button[type=submit] { background:#226c59; padding:12px 17px; font-size:13px; }
+.answer { font-size:15px; line-height:1.8; }
+.question { background:#edf5ef; color:#213e31; }
+.answer-meta { color:#60716b; font-size:12px; }
+.evidence-grid { grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); }
+.evidence-grid details { background:#f8fbf9; min-width:0; overflow-wrap:anywhere; }
+details summary { color:#315b45; }
+@media (max-width:900px) and (min-width:591px) { .app { grid-template-columns:250px minmax(0,1fr); } aside{padding:20px 15px} main{padding:25px 20px 15px} }
+@media (max-width:590px) { .app { display:block; } aside{padding:20px} main{padding:24px 16px;min-height:650px} .welcome h2{font-size:30px} .prompt-suggestions{width:100%} .prompt-suggestions button{width:100%} .readiness-panel{margin-top:10px} .composer-bottom{flex-wrap:wrap} }

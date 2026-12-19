@@ -12,18 +12,24 @@ function notice(message = '') { $('notice').textContent = message; $('notice').h
 async function api(path, options = {}) {
   let response;
   try { response = await fetch(path, { ...options, signal: AbortSignal.timeout(30000) }); }
-  catch { throw new Error('The local server is unavailable. Check the terminal, then refresh.'); }
+  catch (error) {
+    if (error.name === 'TimeoutError' || error.name === 'AbortError') {
+      throw new Error('The server took too long to respond. A submitted task may still be running.');
+    }
+    throw new Error('The local server is unavailable. Check the terminal, then refresh.');
+  }
   let data;
   try { data = await response.json(); }
   catch { throw new Error('The server returned an unreadable response. Refresh the connection and retry.'); }
-  if (!response.ok) throw new Error(data.error || 'Request failed. Please retry.');
+  if (!response.ok) throw new Error(typeof data?.error === 'string' ? data.error : 'Request failed. Please retry.');
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid server response.');
   return data;
 }
 function jsonPost(path, body) { return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 function sync() {
   $('conversation').setAttribute('aria-busy', String(state.busy));
   $('send').textContent = state.busy ? 'Working locally…' : $('task').value === 'app' ? 'Prepare app handoff ↗' : 'Create answer ↗';
-  $('send').disabled = state.busy || (!['code', 'edit', 'app'].includes($('task').value) && !state.selected.size) || ($('task').value !== 'app' && (!state.online || !$('model').value));
+  $('send').disabled = state.busy || ($('task').value === 'edit' && !state.editing) || (!['code', 'edit', 'app'].includes($('task').value) && !state.selected.size) || ($('task').value !== 'app' && (!state.online || !$('model').value));
   const codeTask = ['code', 'edit', 'app'].includes($('task').value);
   $('task-hint').textContent = $('task').value === 'app' ? 'Enter Open Safari, Open Chrome with a URL, or Open followed by a listed app. Launch requires clicking the prepared button.' : $('task').value === 'edit' ? 'Load a saved file below, then describe your edit in the question box. AI editing supports small files; manual editing supports larger files.' : codeTask ? 'Code drafting uses the selected local model. Documents and two-model workflows are not used; code is not run automatically.' : 'Study tasks use retrieved excerpts. Outputs may not cover the entire document.';
   $('file').disabled = state.busy;
@@ -34,8 +40,24 @@ function sync() {
   $('doc-count').textContent = String(state.docs.length);
 }
 async function refresh() {
-  const health = await api('/api/health');
+  let health;
+  try { health = await api('/api/health'); }
+  catch (error) {
+    state.online = false;
+    $('health').textContent = 'Server connection unavailable';
+    $('health-dot').classList.remove('ready');
+    $('engine-badge').textContent = 'Server disconnected';
+    $('engine-badge').classList.remove('engine-ready');
+    $('readiness-title').textContent = 'Server unavailable';
+    $('readiness-text').textContent = error.message;
+    $('readiness-panel').open = true;
+    sync();
+    throw error;
+  }
   state.online = health.ollama;
+  $('engine-badge').textContent = health.ollama && health.models.length ? 'Local models available' : 'AI engine not ready';
+  $('engine-badge').classList.toggle('engine-ready', !!(health.ollama && health.models.length));
+  await refreshReadiness(health);
   $('health').textContent = health.ollama ? 'Ollama connected · local' : 'Ollama is offline';
   $('health-dot').classList.toggle('ready', health.ollama);
   const previous = $('model').value;
@@ -52,9 +74,11 @@ async function refresh() {
   const data = await api('/api/documents');
   state.docs = data.documents;
   state.selected = new Set([...state.selected].filter(id => state.docs.some(d => d.id === id)));
-  await refreshArtifacts();
-  await refreshConnections();
   renderDocuments(); sync();
+  // Auxiliary panels must not hide a usable document workspace when they fail.
+  const panels = await Promise.allSettled([refreshArtifacts(), refreshConnections()]);
+  const failed = panels.find(result => result.status === 'rejected');
+  if (failed) notice('A secondary panel could not refresh: ' + failed.reason.message);
 }
 function renderDocuments() {
   $('documents').replaceChildren();
@@ -245,7 +269,7 @@ $('question').addEventListener('keydown', event => {
   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); $('ask-form').requestSubmit(); }
 });
 $('clear').addEventListener('click', () => { if (!state.busy) $('conversation').replaceChildren(welcome.cloneNode(true)); });
-$('refresh').addEventListener('click', () => refresh().catch(error => notice(error.message)));
+$('refresh').addEventListener('click', () => { notice(); refresh().catch(error => notice(error.message)); });
 refresh().catch(error => { state.online = false; $('health').textContent = 'Server connection unavailable'; $('health-dot').classList.remove('ready'); notice(error.message); sync(); });
 
 async function refreshArtifacts() {
@@ -270,10 +294,12 @@ async function loadArtifact(id, revision) {
     const option = el('option', 'Revision ' + number); option.value = String(number); $('output-revision').append(option);
   }
   $('output-revision').value = String(item.revision);
+  sync();
   $('tool-output').textContent = item.metadata.edited_not_reverified ? 'Edited file: claim verification must be repeated before treating this revision as verified.' : 'Loaded saved revision. Edits will create a new revision.';
 }
 $('saved-output').addEventListener('change', () => {
   if ($('saved-output').value) loadArtifact($('saved-output').value).catch(error => notice(error.message));
+  else { state.editing = null; $('output-revision').replaceChildren(); sync(); }
 });
 $('output-revision').addEventListener('change', () => {
   if (state.editing) loadArtifact(state.editing.id, Number($('output-revision').value)).catch(error => notice(error.message));
@@ -284,7 +310,7 @@ $('save-output').addEventListener('click', () => runTask(async () => {
   await refreshArtifacts(); await loadArtifact(item.id); $('tool-output').textContent = 'Saved revision ' + item.revision + '. Edited content has not been verified.';
 }));
 $('new-output').addEventListener('click', () => {
-  state.editing = null; $('output-title').value = ''; $('output-text').value = '';
+  state.editing = null; sync(); $('output-title').value = ''; $('output-text').value = '';
   $('output-revision').replaceChildren(); $('tool-output').textContent = ''; $('output-editor').open = true;
 });
 $('run-calculation').addEventListener('click', () => runTask(async () => {
@@ -325,3 +351,20 @@ $('wa-prepare').addEventListener('click', () => runTask(async () => {
 for (const id of ['wa-phone', 'wa-message']) $(id).addEventListener('input', () => {
   $('wa-draft').replaceChildren(); $('connection-status').textContent = 'Message or number changed. Prepare a new draft before opening WhatsApp.';
 });
+
+async function refreshReadiness(health) {
+  const issues = [];
+  if (!health.ollama) issues.push('Ollama is offline. Start Ollama locally.');
+  else if (!health.models.length) issues.push('No Ollama model is installed. Install qwen3:4b or another supported local model.');
+  try {
+    const data = await api('/api/readiness');
+    if (!data.dependencies_installed) issues.push('Missing Python packages: ' + data.missing.join(', ') + '. Install requirements.txt in the project environment.');
+    $('readiness-title').textContent = issues.length ? 'Setup required · web server running' : 'Setup checks passed';
+    $('readiness-text').textContent = issues.length ? issues.join(' ') : 'Dependencies and model discovery checks passed. Model weights and live inference still need validation.';
+    $('readiness-panel').open = !!issues.length;
+    $('readiness-panel').classList.toggle('setup-required', !!issues.length);
+  } catch {
+    $('readiness-title').textContent = 'Readiness check unavailable';
+    $('readiness-text').textContent = 'Refresh to check the installation again.';
+  }
+}

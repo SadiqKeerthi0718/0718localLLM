@@ -138,6 +138,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, item)
                 except (ArtifactError, ValueError) as exc:
                     return self.send(404, {"error": str(exc)})
+            if path == "/api/readiness":
+                from src.application.readiness import installation_status
+
+                return self.send(200, installation_status())
             if path == "/api/health":
                 return self.send(200, self.server.workspace.health())
             if path == "/api/documents":

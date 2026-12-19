@@ -59,7 +59,14 @@ class Workspace:
                       prompt_profile="concise_grounded_v3_citation_check", retrieval_cache="single_corpus_3000_chunks")
         try:
             with urllib.request.urlopen(self.base_url + "/api/tags", timeout=3) as response:
-                names = [m["name"] for m in json.load(response).get("models", [])]
+                payload = json.load(response)
+                entries = payload.get("models") if isinstance(payload, dict) else None
+                if not isinstance(entries, list):
+                    return status
+                names = list(dict.fromkeys(
+                    m["name"] for m in entries
+                    if isinstance(m, dict) and isinstance(m.get("name"), str) and m["name"].strip()
+                ))
             preferred = next((name for name in ("qwen3:4b", INSTRUCT_MODEL) if name in names), None)
             configured = os.environ.get("AEG_MODEL")
             default = configured if configured in names else (preferred or next(iter(names), None))
