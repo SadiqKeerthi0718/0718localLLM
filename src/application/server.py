@@ -7,11 +7,14 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
+import signal
 from pathlib import Path
 import threading
+import time
 from urllib.parse import parse_qs, urlsplit
 import uuid
 
+from src.application.live import Stream, current
 from src.application.service import AppError, ROOT, Workspace
 
 LOG = logging.getLogger(__name__)
@@ -21,60 +24,101 @@ MAX_UPLOAD = 20 * 1024 * 1024
 class Jobs:
     def __init__(self):
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="aeg-ml")
+        self.quick = ThreadPoolExecutor(max_workers=2, thread_name_prefix="dictionary")
         self.slots = threading.BoundedSemaphore(4)
         self.lock = threading.Lock()
         self.items = {}
+        self.streams = {}
 
-    def submit(self, action, *args):
-        if not self.slots.acquire(blocking=False):
-            raise AppError("The queue is full. Wait for the current task to finish.")
-        job_id = uuid.uuid4().hex
+    def submit(self, action, *args, quick=False, request_id=None):
+        job_id = request_id or uuid.uuid4().hex
         with self.lock:
-            finished = [k for k, v in self.items.items() if v["status"] in {"done", "error"}]
+            if job_id in self.items:
+                return job_id
+            if not self.slots.acquire(blocking=False):
+                raise AppError("The queue is full. Wait for the current task to finish.")
+            finished = [k for k, v in self.items.items() if v["status"] in {"done", "error", "cancelled"}]
             for key in finished[:-50]:
                 del self.items[key]
+            stream = self.streams[job_id] = Stream()
             self.items[job_id] = {"id": job_id, "status": "queued"}
 
         def run():
             with self.lock:
                 self.items[job_id]["status"] = "running"
+                started = time.monotonic()
+            token = current.set(stream)
             try:
+                stream.check()
                 result = action(*args)
                 with self.lock:
+                    stream.check()
+                    if isinstance(result, dict) and result.get("task_type"):
+                        result = dict(result, performance={"seconds": round(time.monotonic()-started,2),
+                                      "first_text": round(stream.first_text-started,2) if stream.first_text else None})
                     self.items[job_id].update(status="done", result=result)
             except Exception as exc:
+                if stream.cancelled.is_set():
+                    with self.lock:
+                        self.items[job_id].update(status="cancelled")
+                    return
                 LOG.exception("Job failed: %s", job_id)
                 error = str(exc) if isinstance(exc, AppError) else "Task failed. See the server terminal for details."
                 with self.lock:
                     self.items[job_id].update(status="error", error=error)
             finally:
+                current.reset(token)
+                with self.lock:
+                    self.streams.pop(job_id, None)
                 self.slots.release()
 
         try:
-            self.pool.submit(run)
+            (self.quick if quick else self.pool).submit(run)
         except Exception:
             self.slots.release()
             with self.lock:
+                self.streams.pop(job_id, None)
                 del self.items[job_id]
             raise
         return job_id
 
     def get(self, job_id):
         with self.lock:
-            return dict(self.items[job_id]) if job_id in self.items else None
+            if job_id not in self.items:
+                return None
+            job = dict(self.items[job_id])
+            if job_id in self.streams:
+                job["preview"] = self.streams[job_id].preview
+            return job
+
+    def cancel(self, job_id):
+        with self.lock:
+            stream = self.streams.get(job_id)
+            if stream and self.items[job_id]["status"] in {"running", "queued"}:
+                stream.stop()
+                return True
+            return False
 
 
 class AppServer(ThreadingHTTPServer):
+    request_queue_size = 64
     daemon_threads = True
 
     def __init__(self, address, workspace):
+        from .learning import Learning
         self.workspace = workspace
+        self.learning = Learning(workspace.state) if hasattr(workspace, 'state') else None
         self.jobs = Jobs()
         super().__init__(address, Handler)
 
     def server_close(self):
+        for key in list(self.jobs.streams):
+            self.jobs.cancel(key)
+        if self.learning and self.learning.running:
+            self.learning.update({"op":"stop"})
         super().server_close()
         self.jobs.pool.shutdown(wait=True)
+        self.jobs.quick.shutdown(wait=True)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -105,12 +149,53 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         return self.headers.get("Host") in hosts and (origin is None or origin in {"http://" + h for h in hosts})
 
+    def events(self, job_id):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        previous = None
+        last = 0
+        try:
+            while True:
+                job = self.server.jobs.get(job_id) or {"status": "missing"}
+                now = time.monotonic()
+                if job != previous or now - last > 8:
+                    self.wfile.write(b"data: " + json.dumps(job).encode() + b"\n\n")
+                    self.wfile.flush()
+                    previous, last = job, now
+                if job["status"] not in {"running", "queued"}:
+                    return
+                time.sleep(.08)
+        except OSError:
+            return
+
     def do_GET(self):
         if not self.trusted():
             return self.send(403, {"error": "Local origin required."})
         parsed = urlsplit(self.path)
         path = parsed.path
         try:
+            if path.startswith("/api/events/"):
+                return self.events(path.rsplit("/", 1)[-1])
+            if path.startswith("/vendor/"):
+                file = ROOT / "ui/static/vendor" / Path(path).name
+                if file.suffix in {".js", ".css"} and file.is_file():
+                    mime = "text/javascript" if file.suffix == ".js" else "text/css"
+                    return self.send(200, file.read_bytes(), mime)
+            if path == "/api/learning":
+                return self.send(200, self.server.learning.status())
+            if path == "/api/desktop":
+                return self.send(200, {"application":"ATLAS","protocol":10})
+            if path == "/learning.js":
+                return self.send(200, (ROOT/"ui/static/learning.js").read_bytes(), "text/javascript")
+            if path == "/api/diagnostics":
+                from .diagnostics import report
+                return self.send(200, report(self.server))
+            if path == "/tools.js":
+                return self.send(200, (ROOT / "ui/static/tools.js").read_bytes(), "text/javascript")
+            if path == "/workspace.js":
+                return self.send(200, (ROOT / "ui/static/workspace.js").read_bytes(), "text/javascript")
             if path == "/api/connections":
                 return self.send(200, self.server.workspace.connections.status())
             if path == "/api/tasks":
@@ -143,7 +228,10 @@ class Handler(BaseHTTPRequestHandler):
 
                 return self.send(200, installation_status())
             if path == "/api/health":
-                return self.send(200, self.server.workspace.health())
+                health = self.server.workspace.health()
+                if getattr(self.server, "learning", None):
+                    health["personal"] = bool(self.server.learning.data()["active"])
+                return self.send(200, health)
             if path == "/api/documents":
                 return self.send(200, {"documents": self.server.workspace.documents()})
             if path.startswith("/api/jobs/"):
@@ -175,14 +263,14 @@ class Handler(BaseHTTPRequestHandler):
         if not self.trusted():
             return self.send(403, {"error": "Local origin required."})
         parsed = urlsplit(self.path)
-        allowed_paths = {"/api/documents", "/api/chat", "/api/delete",
+        allowed_paths = {"/api/learning", "/api/studio", "/api/preload", "/api/cancel", "/api/voice", "/api/documents", "/api/chat", "/api/delete",
                          "/api/tasks", "/api/artifacts", "/api/calculate",
                          "/api/connections/launch", "/api/connections/whatsapp/draft"}
         if parsed.path not in allowed_paths:
             return self.send(404, {"error": "Not found."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            limits = {"/api/documents": MAX_UPLOAD, "/api/artifacts": 128 * 1024}
+            limits = {"/api/studio": 300000, "/api/tasks": 120000, "/api/voice": 1440000, "/api/documents": MAX_UPLOAD, "/api/artifacts": 128 * 1024}
             limit = limits.get(parsed.path, 32 * 1024)
             if length <= 0 or length > limit:
                 return self.send(413, {"error": "Empty request or file exceeds the size limit."})
@@ -191,7 +279,10 @@ class Handler(BaseHTTPRequestHandler):
             body = self.rfile.read(length)
             if len(body) != length:
                 return self.send(400, {"error": "Incomplete upload. Please retry."})
-            if parsed.path == "/api/documents":
+            if parsed.path == "/api/voice":
+                from src.application.voice import transcribe
+                job_id = self.server.jobs.submit(transcribe, body, parsed.query == "hands=1")
+            elif parsed.path == "/api/documents":
                 name = parse_qs(parsed.query).get("name", ["document.pdf"])[0]
                 name = name.replace("\\", "/").rsplit("/", 1)[-1]
                 if not name.lower().endswith(".pdf") or not body.startswith(b"%PDF-") or len(name) > 200:
@@ -202,6 +293,24 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.loads(body)
                 if not isinstance(data, dict):
                     raise ValueError("Expected a JSON object.")
+                if parsed.path == "/api/learning":
+                    if self.headers.get("X-Atlas-Review") != "1":
+                        return self.send(403, {"error":"Use the local Learning panel."})
+                    if data.get("op") == "train" and self.server.jobs.streams:
+                        raise ValueError("Finish current model jobs before starting training.")
+                    return self.send(200, self.server.learning.update(data))
+                if parsed.path == "/api/studio":
+                    from .studio import handle
+                    return self.send(200, handle(data))
+                if parsed.path == "/api/preload":
+                    from src.application.auto import preload
+                    model = data.get("model")
+                    if not isinstance(model, str) or not model:
+                        raise ValueError("Select a model to load.")
+                    job_id = self.server.jobs.submit(preload, self.server.workspace, model)
+                    return self.send(202, {"job_id": job_id})
+                if parsed.path == "/api/cancel":
+                    return self.send(200, {"accepted": self.server.jobs.cancel(str(data.get("id")))})
                 if parsed.path == "/api/connections/launch":
                     app_id, url = data.get("app_id"), data.get("url")
                     if not isinstance(app_id, str) or (url is not None and not isinstance(url, str)):
@@ -237,17 +346,48 @@ class Handler(BaseHTTPRequestHandler):
                     retrieval = data.get("retrieval", "hybrid")
                     if not isinstance(question, str) or not 1 <= len(question.strip()) <= 2000:
                         raise ValueError("Enter a question between 1 and 2,000 characters.")
+                    request_id = data.get("request_id")
+                    if request_id is not None and (not isinstance(request_id, str) or uuid.UUID(request_id).hex != request_id):
+                        raise ValueError("Invalid request ID.")
                     task_type = data.get("task", "auto")
                     code_task = False
                     if parsed.path == "/api/tasks":
                         from src.application.tasks import resolve_task
 
+                        if task_type == "dictionary":
+                            from src.application.dictionary import result
+                            job_id = self.server.jobs.submit(result, question.strip(), quick=True, request_id=request_id)
+                            return self.send(202, {"job_id": job_id})
                         if task_type == "general":
                             from src.application.general import chat, messages
-                            turns = messages(question.strip(), data.get("history", []))
+                            from .assistant_tools import add_context
+                            turns = add_context(messages(question.strip(), data.get("history", [])), data)
                             if not isinstance(model, str) or not model or len(model) > 200:
                                 raise ValueError("Select a local chat model.")
-                            job_id = self.server.jobs.submit(chat, self.server.workspace, question.strip(), model, turns)
+                            from src.application.dictionary import INDEX, requested_term, context_term
+                            fast = INDEX.is_file() and bool(requested_term(question)) and not context_term(question)
+                            if model == "atlas-personal" and not fast:
+                                job_id = self.server.jobs.submit(self.server.learning.generate, turns, request_id=request_id)
+                                return self.send(202, {"job_id":job_id})
+                            args = [self.server.workspace, question.strip(), model, turns]
+                            if data.get("mode") == "compare" and not fast:
+                                from src.application.general import compare_chat
+                                advanced = data.get("large_model")
+                                if advanced is not None and not isinstance(advanced, str):
+                                    raise ValueError("Invalid advanced model.")
+                                args.append(advanced)
+                                chat = compare_chat
+                            elif data.get("economy") is True:
+                                args.append(True)
+                            job_id = self.server.jobs.submit(chat, *args, quick=fast, request_id=request_id)
+                            return self.send(202, {"job_id": job_id})
+                        if task_type == "sources":
+                            from .assistant_tools import source_answer
+                            if not isinstance(ids, list) or not 1 <= len(ids) <= 20 or not all(
+                                    isinstance(i, str) and len(i) == 64 for i in ids):
+                                raise ValueError("Select indexed documents.")
+                            job_id = self.server.jobs.submit(source_answer, self.server.workspace, question.strip(),
+                                                             ids, "hybrid", request_id=request_id)
                             return self.send(202, {"job_id": job_id})
                         task_type = resolve_task(question.strip(), task_type)
                         code_task = task_type in {"code", "edit", "app"}
@@ -279,7 +419,11 @@ class Handler(BaseHTTPRequestHandler):
                             if not isinstance(artifact_id, str) or type(revision) is not int or revision < 1:
                                 raise ValueError("Load a saved output and choose a valid revision before AI editing.")
                             args.extend([artifact_id, revision])
-                        job_id = self.server.jobs.submit(self.server.workspace.perform_task, *args)
+                        if model == "atlas-auto" and task_type != "app":
+                            from src.application.auto import routed_task
+                            job_id = self.server.jobs.submit(routed_task, self.server.workspace, *args, request_id=request_id)
+                        else:
+                            job_id = self.server.jobs.submit(self.server.workspace.perform_task, *args, request_id=request_id)
                     else:
                         job_id = self.server.jobs.submit(self.server.workspace.ask, *args)
             return self.send(202, {"job_id": job_id})
@@ -293,13 +437,16 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run the local AEG-RAG application")
+    parser = argparse.ArgumentParser(description="Run the local ATLAS application")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--state-dir", type=Path, default=ROOT / ".aeg_workspace")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
+    def terminate(signum, frame):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, terminate)
     server = AppServer(("127.0.0.1", args.port), Workspace(args.state_dir))
-    print(f"AEG-RAG running at http://127.0.0.1:{server.server_port}", flush=True)
+    print(f"ATLAS running at http://127.0.0.1:{server.server_port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

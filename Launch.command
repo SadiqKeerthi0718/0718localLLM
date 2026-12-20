@@ -7,10 +7,6 @@ if [[ ! -x .venv/bin/python ]]; then
   read -r "?Press Enter to close."
   exit 1
 fi
-echo "Checking AEG-RAG installation…"
-if ! .venv/bin/python -m src.application.readiness; then
-  echo "The web workspace can open, but AI features may be unavailable until setup is complete."
-fi
 mkdir -p .aeg_workspace
 ollama_pid=""
 server_pid=""
@@ -19,8 +15,7 @@ cleanup() {
   [[ -z "$ollama_pid" ]] || kill "$ollama_pid" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
-ollama_url="${AEG_OLLAMA_URL:-http://127.0.0.1:11434}"
-if ! curl -fsS --max-time 2 "${ollama_url%/}/api/version" >/dev/null 2>&1; then
+if ! curl -fsS --max-time 2 http://127.0.0.1:11434/api/version >/dev/null 2>&1; then
   if command -v ollama >/dev/null; then
     ollama serve >.aeg_workspace/ollama.log 2>&1 &
     ollama_pid=$!
@@ -38,8 +33,7 @@ for attempt in {1..40}; do
   fi
   if curl -fsS --max-time 2 http://127.0.0.1:8765/api/documents >/dev/null 2>&1; then
     open http://127.0.0.1:8765
-    echo "AEG-RAG web server is running at http://127.0.0.1:8765."
-    echo "Check System readiness in the browser before using AI features. Keep this terminal open."
+    echo "ATLAS is ready. Keep this terminal open; press Ctrl+C to stop."
     wait "$server_pid"
     exit $?
   fi

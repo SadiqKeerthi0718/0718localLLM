@@ -1,4 +1,4 @@
-"""Persistent PDFs and application orchestration using the existing AEG-RAG modules."""
+"""Persistent PDFs and application orchestration using the existing ATLAS modules."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from pathlib import Path
 import sqlite3
 import time
 import urllib.request
+
+from src.application.live import current
 
 ROOT = Path(__file__).resolve().parents[2]
 INSTRUCT_MODEL = "qwen3:4b-instruct-2507-q4_K_M"
@@ -367,6 +369,8 @@ class Workspace:
         if task == "edit":
             return self._edit_output(question, model, artifact_id, expected_revision)
         result = self.ask(question, document_ids, verify, model, retrieval, mode, large_model, task)
+        if current.get():
+            current.get().check()
         # Preserve each independently generated output; the reviewer is not silently made authoritative.
         outputs = result.get("comparison")
         if not outputs:
@@ -457,6 +461,8 @@ class Workspace:
             response.has_unclosed_think_tag, response.thinking_text, 3072, response.done)
         if classified.outcome.value != "success":
             raise AppError("Editing did not complete. No new revision was saved; the original is preserved.")
+        if current.get():
+            current.get().check()
         metadata = dict(item["metadata"], verification=None, citation_audit=None,
                         edited_not_reverified=True, model=model)
         try:

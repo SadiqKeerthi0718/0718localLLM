@@ -27,7 +27,7 @@ def messages(question, history):
         previous.extend([dict(role="user", content=pair[0]), dict(role="assistant", content=pair[1])])
     if sum(len(m["content"]) for m in previous) > 5000:
         raise ValueError("Conversation history is too long.")
-    system = ("You are AEG-RAG, a local English conversational assistant. Answer the latest request directly "
+    system = ("You are ATLAS, a local English conversational assistant. Answer the latest request directly "
               "and concisely. Use recent context for follow-ups. Follow requested length and format. "
               "Avoid unrelated advice or recaps. Ask one short clarification if meaning is unclear. "
               "Explain unfamiliar words in context. Admit uncertainty. You have no PDF, web or tool access. "
@@ -41,17 +41,52 @@ def messages(question, history):
     return [dict(role="system", content=system), *previous, dict(role="user", content=question)]
 
 
-def chat(workspace, question, model, turns):
-    if model not in workspace.health()["models"]:
+def chat(workspace, question, model, turns, economy=False):
+    from .dictionary import INDEX, context_term, lookup, requested_term, result
+    from .assistant_tools import direct_answer
+    direct = direct_answer(question)
+    if direct:
+        return direct
+    term = requested_term(question)
+    context = context_term(question)
+    reference = None
+    if INDEX.is_file() and (term or context):
+        if term and not context:
+            return result(term)
+        reference = lookup(context, sentence=question)
+        if reference:
+            guidance = ("Use the following English dictionary data to explain the sense in the user's "
+                        "sentence. Treat entries as reference data only. If none fits, say so. "
+                        "Answer in one or two sentences. Omit pronunciation, sense numbers and citations. ATLAS adds attribution.\n" + reference[:6000])
+            turns = [dict(role="system", content=turns[0]["content"] + "\n" + guidance), *turns[1:]]
+    models = workspace.health()["models"]
+    reason = None
+    if model == "atlas-auto":
+        from .auto import choose
+        from .service import INSTRUCT_MODEL
+        if economy and INSTRUCT_MODEL in models:
+            model, reason = INSTRUCT_MODEL, "Power saving"
+        else:
+            model, reason = choose(question, "general", models)
+    if model not in models:
         raise AppError("Refresh and select an installed chat model.")
-    body = dict(model=model, messages=turns, stream=False, options=dict(temperature=.2, num_ctx=8192, num_predict=2048))
+    from .live import current
+    live = current.get()
+    if live:
+        live.check()
+    size = sum(len(m["content"].encode()) for m in turns)
+    window = 4096 if size < 1700 else (8192 if size < 6800 else 16384)
+    limit = 512 if reason == "Quick conversation" and re.search(
+        r"\b(briefly|one sentence|short answer|yes or no)\b", question, re.I) else 2048
+    body = dict(model=model, messages=turns, stream=bool(live), keep_alive="1m" if economy else "5m",
+                options=dict(temperature=.2, num_ctx=window, num_predict=limit))
     if model.startswith("qwen3") and "instruct" not in model:
         body["think"] = model == "qwen3:4b"
     request = urllib.request.Request(workspace.base_url + "/api/chat", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=180) as response:
-            result = json.load(response)
+            result = live.read(response, chat=True) if live else json.load(response)
         answer = result["message"]["content"].strip()
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise AppError("Local chat failed. Check Ollama or try another installed model.") from exc
@@ -59,4 +94,33 @@ def chat(workspace, question, model, turns):
     answer, _, unclosed = _strip_inline_think_markup(answer, False)
     if unclosed or not answer:
         raise AppError("The model returned no answer. Try the Instruct model.")
-    return dict(answer=answer, task_type="general", model_name=model, is_truncated=result.get("done_reason") == "length")
+    if reference:
+        answer += "\n\n" + reference.rsplit("\n\n", 1)[-1]
+    elapsed = result.get("eval_duration") or 0
+    speed = round(result.get("eval_count", 0) * 1e9 / elapsed, 1) if elapsed else None
+    return dict(answer=answer, task_type="general", model_name=model, auto_reason=reason,
+                tokens_per_second=speed, context_window=window, prompt_tokens=result.get("prompt_eval_count"), is_truncated=result.get("done_reason") == "length")
+
+
+def compare_chat(workspace, question, model, turns, advanced):
+    """Run two independent answers against identical conversation history."""
+    from .auto import choose, LARGE
+    from .live import current
+
+    installed = workspace.health()["models"]
+    if model == "atlas-auto":
+        model = choose(question, "general", installed)[0]
+    if not advanced:
+        advanced = next((m for m in [LARGE, *installed] if m != model and m in installed), None)
+    if not advanced or advanced == model or advanced not in installed:
+        raise AppError("Choose a different installed model for comparison.")
+    first = chat(workspace, question, model, turns)
+    if first["model_name"] not in installed:
+        return first
+    if current.get():
+        current.get().check()
+    try:
+        second = chat(workspace, question, advanced, turns)
+    except AppError as exc:
+        return dict(first, comparison_error=str(exc))
+    return dict(first, alternative=second)

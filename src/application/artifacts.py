@@ -86,7 +86,7 @@ class ArtifactStore:
         elif audit.get("status") == "unavailable":
             warnings.append("Alternative-source citation audit was unavailable.")
         warning_text = "".join("<p>Warning: " + escape(str(w)) + "</p>" for w in warnings)
-        html = ("<h1>" + escape(item["title"]) + "</h1><p>AEG-RAG | Revision " + str(item["revision"]) +
+        html = ("<h1>" + escape(item["title"]) + "</h1><p>ATLAS | Revision " + str(item["revision"]) +
                 " | Claim status: " + escape(status) + "</p>" + warning_text + paragraphs +
                 ("<h2>Sources</h2>" + source_text if source_text else "") +
                 "<p>AI-generated content. Check source passages and review warnings before relying on it.</p>")
@@ -108,7 +108,7 @@ class ArtifactStore:
             writer.close()
         document = fitz.open(stream=buffer.getvalue(), filetype="pdf")
         for number, page in enumerate(document, 1):
-            page.insert_text((45, page.rect.height - 22), "AEG-RAG | Page " + str(number) +
+            page.insert_text((45, page.rect.height - 22), "ATLAS | Page " + str(number) +
                              " of " + str(len(document)), fontsize=8, color=(0.35, 0.4, 0.35))
         data = document.tobytes()
         document.close()

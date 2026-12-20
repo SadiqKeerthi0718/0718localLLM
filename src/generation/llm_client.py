@@ -274,11 +274,15 @@ class OllamaClient:
         tokens = int(max_tokens) if max_tokens is not None else self.max_tokens
         alive = str(keep_alive).strip() if keep_alive is not None else self.keep_alive
 
+        from src.application.live import current
+        live = current.get()
+        if live:
+            live.check()
         url = f"{self.base_url}/api/generate"
         payload: dict[str, Any] = {
             "model": self.model_name,
             "prompt": prompt,
-            "stream": False,
+            "stream": bool(live),
             "keep_alive": alive,
             "think": False,
             "options": {
@@ -303,11 +307,7 @@ class OllamaClient:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
                 status = resp.status
-                body = resp.read().decode("utf-8")
-                if status != 200:
-                    raise OllamaResponseError(f"Ollama returned HTTP error {status}: {body}")
-
-                data_resp = json.loads(body)
+                data_resp = live.read(resp) if live else json.loads(resp.read().decode("utf-8"))
                 elapsed_client_ms = (time.perf_counter() - t_start) * 1000.0
 
                 # Ollama reports nanoseconds for server durations

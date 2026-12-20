@@ -39,3 +39,8 @@ flake8>=7.0.0
 # Phase 7: UI & Dashboard
 #   streamlit>=1.35.0     # Interactive web application and telemetry dashboard
 # ==============================================================================
+
+# Offline studio and dictionary extensions
+wasmtime==51.0.0
+quickjs==1.19.4
+rapidfuzz==4.0.1

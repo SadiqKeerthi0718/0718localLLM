@@ -1,4 +1,10 @@
-# AEG-RAG: Resource-Aware Adaptive Retrieval-Augmented Generation with Claim-Level Evidence Verification on Apple Silicon
+# ATLAS — Local AI Assistant
+
+Formerly AEG-RAG. ATLAS combines general chat, code drafting, and document answers with source evidence.
+
+## Research architecture
+
+Resource-Aware Adaptive Retrieval-Augmented Generation with Claim-Level Evidence Verification on Apple Silicon
 
 ## Local application
 
@@ -14,12 +20,6 @@ Double-click **Launch.command**, or run from the project root:
 ```
 
 Open http://127.0.0.1:8765. Keep the terminal running.
-
-The server is loopback-only: the address works on the computer running AEG-RAG,
-not on other devices. The launcher and System readiness panel check installed
-Python package metadata and Ollama model discovery without loading weights.
-A running server or passing setup check does not prove live inference readiness.
-For a standalone package check, run `.venv/bin/python -m src.application.readiness`.
 Start Ollama separately with `ollama serve` if using the Python command.
 The launcher starts Ollama when the CLI is installed and the daemon is offline.
 
@@ -53,9 +53,8 @@ ollama pull qwen3:4b-instruct-2507-q4_K_M
 ```
 
 This downloads approximately 2.5 GB. Refresh the model list after installation.
-The app retains `qwen3:4b` as its default when available; choose the instruct tag explicitly to compare it. It remains a candidate requiring quality
-validation, not a proven improvement. An explicit `AEG_MODEL` environment variable
-selects the default, and `AEG_OLLAMA_URL` changes the local Ollama endpoint.
+Auto prefers that tag for quick conversations when installed. The `AEG_MODEL` environment variable
+selects the backend default, and `AEG_OLLAMA_URL` changes the local Ollama endpoint.
 
 The embedding, reranking, and NLI weights must be cached or downloadable on first use.
 On new uploads, macOS Vision attempts OCR for image pages with fewer than five text characters. Swift command line tools are required for OCR. Review extracted passages for errors. The application queues at most four tasks and
@@ -88,7 +87,7 @@ Claim verdicts, citations, and lexical metrics remain fallible model/proxy outpu
 [![LLM](https://img.shields.io/badge/LLM-Qwen3--4B%20(Ollama%20Metal)-orange.svg)]()
 [![NLI](https://img.shields.io/badge/NLI-DistilRoBERTa--base%20(MPS)-purple.svg)]()
 
-**AEG-RAG** is a resource-aware, evidence-verifying document question-answering architecture optimized for Apple Silicon (MacBook Air M4 / 16 GB unified memory). It dynamically balances retrieval complexity against system memory pressure, extracts generated claims into atomic propositions, and verifies them against retrieved multi-chunk evidence using local neural Natural Language Inference (NLI).
+**ATLAS** is a resource-aware, evidence-verifying document question-answering architecture optimized for Apple Silicon (MacBook Air M4 / 16 GB unified memory). It dynamically balances retrieval complexity against system memory pressure, extracts generated claims into atomic propositions, and verifies them against retrieved multi-chunk evidence using local neural Natural Language Inference (NLI).
 
 ---
 
@@ -410,7 +409,7 @@ with embedded credentials are rejected. No language-model text can execute these
 Personal WhatsApp uses the official wa.me draft format. Enter a full international
 recipient number and exact message, inspect the preview, then open the prepared link.
 Opening the link shares those entered fields with WhatsApp. Verify the recipient
-and press Send inside WhatsApp yourself. AEG-RAG cannot look up contact names,
+and press Send inside WhatsApp yourself. ATLAS cannot look up contact names,
 send automatically or confirm message delivery. Changing draft fields clears the
 old link. Numbers/messages are not written to a contact store or persisted by this feature.
 
@@ -480,4 +479,83 @@ Run `python -m scripts.tune_relevance` then `python -m scripts.reference_eval` f
 
 ### General chat
 
-Start a new chat without a PDF to use the selected Ollama model. The browser initially prefers the installed Qwen 4B Instruct model. Selecting a document switches to study mode. General chat sends up to six recent general exchanges within 5,000 characters. Reload or start a new chat to clear this history. It has no document verification or web access. Read aloud requires an installed English voice exposed by the browser. For local American pronunciation hints, install the optional dictionary using `.venv/bin/python -m pip install --target .aeg_workspace/lexicon cmudict` before starting the app.
+Start a new chat without a PDF to use the selected Ollama model. The browser starts in ATLAS Auto. Select a specific model to override it. Selecting a document switches to study mode. General chat sends up to six recent general exchanges within 5,000 characters. Start a new chat for a fresh context. It has no document verification or web access. Read aloud requires an installed English voice exposed by the browser. For local American pronunciation hints, install the optional dictionary using `.venv/bin/python -m pip install --target .aeg_workspace/lexicon cmudict` before starting the app.
+
+### Saved chats and streaming
+
+Completed conversations are saved in IndexedDB in the current browser profile. Reopen them from the sidebar after refreshing. Use the same address each time (`http://127.0.0.1:8765` and `localhost` have separate storage). Search, rename, export or delete chats from the sidebar. Clearing site data removes local chats. Saved document outputs are managed separately.
+
+Replies appear as Ollama generates them. Stop generation interrupts the stream and skips saving the partial reply to history. Model loading and document processing may take until the next cancellation check. Wait for the final response before relying on document citations.
+
+### Offline voice
+
+On a new Mac, run these commands from the project directory while online for initial setup.
+
+```sh
+brew install whisper-cpp
+mkdir -p .aeg_workspace
+curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin -o .aeg_workspace/ggml-base.en.bin
+```
+
+Tap the microphone and grant permission. Speak in English for up to 45 seconds, then pause for two seconds or tap again. Whisper transcribes on this computer using a temporary audio file. Review the text and press Send. Speak replies requires a local English voice exposed by your browser. Switching tabs stops recording and playback.
+
+Run `.venv/bin/python -m pytest -q tests/test_live_recovery.py` for offline failure tests.
+
+### English dictionary
+
+Choose **Dictionary** from the task menu and type a word or phrase such as `break the ice`. This mode works without Ollama. In General chat, try `Define serendipity`, `What does break the ice mean?` or `What does bank mean in “We sat on the river bank”?`. Direct lookups show up to six senses first and let you expand the others. Contextual questions send local dictionary excerpts to the selected model, whose interpretation can be wrong. Spelling, word forms and coverage vary.
+
+To refresh the offline index from [Kaikki raw Wiktextract data](https://kaikki.org/dictionary/rawdata.html), run these commands from the project root.
+
+```sh
+mkdir -p .aeg_workspace
+curl -fL https://kaikki.org/dictionary/raw-wiktextract-data.jsonl.gz -o .aeg_workspace/raw.gz
+.venv/bin/python -m scripts.build_dictionary .aeg_workspace/raw.gz
+```
+
+The importer streams gzip or plain JSONL, filters for English entries with glosses, and replaces the existing SQLite index after a successful build. The download can be removed afterward. The local index and raw data are excluded from Git.
+
+Dictionary text is adapted from English Wiktionary contributors via Kaikki and Wiktextract under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Entries link to the source page for attribution and history. Adaptations include filtering, grouping, formatting and selecting example sentences.
+
+### Queue, recovery and chat controls
+
+Send another message while an answer streams. Up to 20 requests, including active and paused ones, are stored in browser local storage on the current origin. The queue above the composer lets you open a request, move pending work with arrows or drag and drop, prioritize with ⇈, and cancel with ×. Estimates use past completed durations for the same task and model selection. They are approximate, particularly with Auto. Changing the order of questions within a conversation also changes their context.
+
+ATLAS dispatches one generation at a time and can process independent Dictionary tasks in parallel. The server uses a bounded inference pool. Keep a tab open to dispatch queued requests. Closing the browser suspends dispatch and reopening the same address resumes it. Use a current browser supporting Web Locks, IndexedDB and EventSource. The server retains a limited number of recent job results in memory. Stable request IDs prevent duplicate execution during ordinary reconnects. When the server loses an interrupted chat or dictionary request, the browser restarts it from the beginning. Requests that could have saved a file pause for manual review when their status is unknown. Check Recent outputs before retrying. Persistent errors pause later requests in that conversation until retry or cancellation. Uploads and voice recordings are outside the persistent message queue.
+
+Edit and Regenerate start a branch so the original remains in history. Branch keeps the selected answer too. Use feedback to mark favourites. In the sidebar, open a chat's menu to pin it, move it to a folder or archive it. Use the filter above chat history to retrieve it. Drafts are stored per conversation. Clearing site data removes browser history, drafts, preferences and the message queue.
+
+Use Research settings → Model workflow → Compare answers to compare two chat models sequentially. Follow-ups use the first result. Choose the second model under Advanced model or leave it blank for automatic selection. Review mode is for document tasks. Auto uses rules for question length, coding, complexity and study prompts. It checks installed models and available RAM. It cannot guarantee the best model. A manual model selection takes precedence in single-model chat. General chat uses a 4,096 or 8,192 token context and a five-minute idle retention request. Power saving in preferences favours Qwen 4B CV in Auto chat and requests a one-minute idle timeout. Model loading is optional. Cache reuse for generative prompts is managed by Ollama. Only dictionary entries are explicitly cached by ATLAS to avoid stale conversational answers.
+
+The interface uses local builds of markdown-it 14.1.1, highlight.js 11.11.1 and KaTeX 0.16.22, with license files under ui/static/vendor. Math uses native MathML rendering. No CDN is required at runtime.
+
+Run `.venv/bin/python -m pytest -q tests` for the Python suite. With the optional Playwright Python package and Google Chrome installed, run `.venv/bin/python -m scripts.check_chat_queue` for an isolated browser restart and failure-recovery test. It injects two expected failures into a temporary server and uses no model weights or user chats.
+
+### Memory, accuracy, code, voice and diagnostics
+
+Open **Memory · Code · Diagnostics** from the sidebar. To set up a fresh checkout, install the dependencies from requirements.txt in your virtual environment and run `.venv/bin/python -m scripts.setup_studio`. This downloads checksum-pinned [CPython for WASI](https://github.com/vmware-archive/webassembly-language-runtimes) and [Princeton WordNet](https://wordnet.princeton.edu/) through the NLTK data distribution. WordNet's license is extracted to .aeg_workspace/WordNet-LICENSE.txt. The dictionary and Whisper setups above are separate.
+
+- **Memory** is opt-in across chats. Enter notes, enable the checkbox and save. Remember on a message opens the question for editing before saving. Notes are limited to 1,600 characters and stored in the current browser origin. Erasing notes leaves prior messages intact. Within a conversation, ATLAS can retrieve up to four short excerpts from the preceding 100 older exchanges based on keyword relevance and recency. This extractive recap accompanies the existing six-turn window. Turn it off in Memory. Treat stored context as fallible. Code workspace prompts omit memory and previous conversation context.
+- **Accuracy** features include bounded arithmetic, a warning for some requests for live information, WordNet synonym groups and spelling suggestions for missing entries. Select PDFs and choose Source excerpts for verbatim passages from the local index. Matches use retrieval and keyword overlap. OCR errors are possible. Find PDF evidence searches for the original question. An excerpt alone does not verify a claim. Use Document Q&A with claim checks for model-based verification.
+- **Code** accepts up to 100 source files of 64 KB each from a file or folder picker. Search applies to names and text. Checked files can be sent to local General chat for explanation, debugging or test drafting within an 8,500-character serialized limit. The queue temporarily holds selected source until completion or cancellation. The chat retains the question and reply. Download edits before leaving the tab. Git patch exports a unified diff for an existing file. Review it and validate the path before applying. No repository is modified automatically.
+- **Run isolated** executes one snippet at a time on explicit request. Python uses a CPython 3.12 WebAssembly module without preopened host directories, with a 96 MiB linear memory limit and a fuel budget. JavaScript runs in QuickJS with 32 MiB and a two-second engine limit. A subprocess deadline of 15 seconds and output cap of 16 KiB also apply. Scripts have no host packages, browser DOM, Node APIs or interactive input. HTML preview is a stripped-down static preview in a sandboxed frame. Do not rely on these tools to execute hostile programs.
+- **Hands-free** starts from the Voice assistant panel in General chat with an empty queue and draft. Permit microphone access, then say “Hey ATLAS, define serendipity” without a long pause. Each turn requires the greeting. Local Whisper transcribes speech before checking for the greeting. Accidental activation and missed phrases are possible. Playback uses a local browser voice when available. Use “Hey ATLAS, stop listening” while listening or click Stop microphone and speech. Leaving the tab ends the session.
+- **Diagnostics** samples every three seconds while open. It shows recent server job counts, local dependencies, model names, memory, disk, generation rate, prompt tokens, first visible text and elapsed processing time where available. RSS is separate from GPU or unified model allocations. Download diagnostics exports metrics without prompts, replies or file contents. Recent server metrics reset on restart.
+
+### Reviewed feedback and local Qwen adapters
+
+Use **Teach** under a reply or open **Learning → Review rated replies**. Ratings remain in that browser or desktop profile. Review the question and ideal answer, remove private material, choose a purpose and press **Approve pair**. These pairs are stored locally in the server workspace under `learning/review.json`. Browser and desktop clients using the same server share approved pairs. Clearing chat history leaves approved pairs intact. Removing a pair clears candidate adapters derived from this review set.
+
+**Train candidate** requires eight training pairs and four independent checks at minimum. One training pair is reserved for validation. Write separate, representative checks with short unambiguous answers. Avoid paraphrases of training items. ATLAS blocks repeated normalized questions but cannot ensure a genuine independent evaluation. The check compares greedy outputs of the same MLX base with and without the adapter. It counts exact matches after normalizing whitespace. An eligible adapter must reach at least 80%, outperform the baseline and preserve every passing baseline answer. These are local screening rules. A small test set does not establish broad accuracy or safety. More open-ended answers need human review. Keep the app open during training.
+
+The base is [MLX Community Qwen3-4B-Instruct-2507-4bit](https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit) at a fixed revision. Training uses four LoRA layers, rank eight, a masked response loss, a 1,024-token limit per pair and up to 100 steps. It never changes Ollama weights. **Enable candidate** makes ATLAS Personal available for General chat. **Disable personal model** restores regular model selection. The adapter runs in a separate local process and returns the completed text after generation. Loading it for each turn can take longer than a warm Ollama response.
+
+Development setup on this Apple Silicon Mac uses Python 3.11 and macOS 27. Run `.venv/bin/python -m scripts.setup_learning` once while online. Run `.venv/bin/python -m scripts.check_learning` to train a temporary synthetic adapter and verify that it reloads without modifying live examples or deployed models.
+
+### macOS application
+
+This local Mac build uses a Swift AppKit window with a WKWebView frontend, native menus and file panels, and a bundled Python backend. It includes local MLX, dictionary, voice weights and code runtimes. It uses the Mac's installed Ollama models, whisper-cli and cached document models. The application is ad-hoc signed for local use. It is not a notarized distribution.
+
+To rebuild, complete the Python, dictionary, voice, code studio and learning setup. Run `bash macos/stage.sh` after dependency or asset changes, then `bash macos/build.sh`. The verified application is written to `build/ATLAS.app`. Install it under your personal Applications folder. The build copies an explicit list of assets and leaves user documents, chats and reviewed adapters outside the app.
+
+The desktop app reuses a compatible ATLAS server on port 8765 or starts one itself. The installed copy uses the workspace path in `~/Library/Application Support/ATLAS/workspace.txt` when present, with a local Workspace folder as fallback. Browser and desktop chat histories, drafts, memory and ratings are stored separately. Closing the last window quits the app and ends services it started. Open the app again to resume the local service. Startup logs are under `~/Library/Application Support/ATLAS/ATLAS.log`.

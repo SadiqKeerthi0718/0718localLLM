@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.sadiq.atlas</string>
+<key>CFBundleName</key><string>ATLAS</string>
+<key>CFBundleDisplayName</key><string>ATLAS</string>
+<key>CFBundleExecutable</key><string>ATLAS</string>
+<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>Atlas.icns</string>
+<key>LSMinimumSystemVersion</key><string>27.0</string>
+<key>NSMicrophoneUsageDescription</key><string>ATLAS uses the microphone for local dictation and hands-free questions when you start listening.</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict></plist>
