@@ -8,6 +8,9 @@ import tempfile
 
 @lru_cache(maxsize=1)
 def _helper():
+    bundled = Path(__file__).with_name("recognize")
+    if bundled.is_file():
+        return None, str(bundled)
     folder = tempfile.TemporaryDirectory()
     executable = str(Path(folder.name) / "recognize")
     subprocess.run(["/usr/bin/swiftc", str(Path(__file__).with_name("recognize.swift")), "-o", executable],

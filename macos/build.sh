@@ -14,6 +14,7 @@ for part in src configs ui; do
   mkdir -p "$res/atlas/$part"
   rsync -a --delete --exclude __pycache__ "$part/" "$res/atlas/$part/"
 done
+swiftc src/ingestion/recognize.swift -o "$res/atlas/src/ingestion/recognize"
 omp="$res/python/lib/python3.11/site-packages/faiss/.dylibs/libomp.dylib"
 if [[ -L "$omp" ]]; then ln -sfn ../../torch/lib/libomp.dylib "$omp"; fi
 codesign --force --sign - "$app"

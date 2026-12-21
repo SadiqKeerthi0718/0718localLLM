@@ -38,6 +38,8 @@ async function api(path, options = {}) {
 function jsonPost(path, body) { return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 function sync() {
   $('conversation').setAttribute('aria-busy', String(state.busy));
+  $('depth').hidden=!general();
+  if(!general())$('depth').value='instant';
   $('send').disabled = state.busy || (!['code', 'edit', 'app', 'general', 'dictionary'].includes($('task').value) && !state.selected.size) || (!['app','dictionary','sources'].includes($('task').value) && (!state.online || !$('model').value));
   const personal=$('model').querySelector('option[value="atlas-personal"]');
   if(personal){
@@ -50,12 +52,14 @@ function sync() {
   $('task-hint').textContent = dictionary ? 'Enter a word or phrase directly. Uses local Wiktionary entries.' : general() ? 'Try “What does break the ice mean?” for a local dictionary lookup.' : $('task').value === 'app' ? 'Enter Open Safari, Open Chrome with a URL, or Open followed by a listed app. Launch requires clicking the prepared button.' : $('task').value === 'edit' ? 'Load a saved file below, then describe your edit in the question box. AI editing supports small files; manual editing supports larger files.' : codeTask ? 'Code drafting uses the selected local model. Documents and two-model workflows are not used; code is not run automatically.' : 'Study tasks use retrieved excerpts. Outputs may not cover the entire document.';
   $('options').textContent = ($('task').value === 'auto' ? 'Study tools' : $('task').selectedOptions[0].text.split(' ·')[0]) + ' ⌄';
   $('vision').disabled = state.busy;
-  $('file').disabled = state.busy;
+  $('file').disabled = state.busy || Boolean(state.indexing);
   $('clear').disabled = state.busy;
   for (const id of ['model', 'large-model', 'mode', 'retrieval', 'verify', 'refresh', 'task', 'saved-output', 'save-output', 'new-output', 'run-calculation', 'output-revision', 'output-title', 'output-text', 'connection-url', 'wa-phone', 'wa-message', 'wa-prepare', 'connections-refresh']) $(id).disabled = state.busy;
   for (const button of document.querySelectorAll('.connection-action')) button.disabled = state.busy || button.dataset.available !== 'true';
   $('selection-hint').textContent = dictionary ? 'English dictionary · offline' : general() ? 'General chat · Add a PDF' : codeTask ? 'File/code task · no document retrieval' : state.selected.size ? `${state.selected.size} source${state.selected.size === 1 ? '' : 's'} selected` : 'Upload and select a PDF to begin';
   $('doc-count').textContent = String(state.docs.length);
+  if(window.resetMissingPDF)resetMissingPDF();
+  if(window.syncVision)syncVision();
 }
 async function refresh() {
   const health = await api('/api/health');
@@ -100,7 +104,9 @@ function renderDocuments() {
       if (!confirm(`Remove “${doc.name}” from this workspace?`)) return;
       await runTask(async () => { const task = await jsonPost('/api/delete', { document_id: doc.id }); await poll(task.job_id); await refresh(); });
     });
-    row.append(box, label, remove); $('documents').append(row);
+    const view=el('button','Read');view.type='button';view.title='Read '+doc.name;
+    view.onclick=()=>openReader(doc.id,1);
+    row.append(box, label, view, remove); $('documents').append(row);
   }
 }
 async function poll(id) {
@@ -125,6 +131,7 @@ async function runTask(action) {
 }
 
 function renderAnswer(container, result) {
+  if(result.vision)renderVision(container,result);
   if(result.alternative){
     const cols=el('div',undefined,'model-columns');
     const {alternative,...first}=result;
@@ -138,8 +145,10 @@ function renderAnswer(container, result) {
   if(result.comparison_error)container.append(el('p',result.comparison_error,'notice'));
   if (result.task_type === 'general') {
     const source=result.answer.match(/\n\nWiktionary contributors via Kaikki · CC BY-SA 4\.0\n(https:\/\/en\.wiktionary\.org\/wiki\/[^\s]+#English)$/);
-    const reply=formattedReply(source?result.answer.slice(0,-source[0].length):result.answer);
-    if(source){
+    const literal=result.vision_mode==='ocr'||(result.vision&&result.model_name==='ATLAS Vision');
+    const reply=literal?el('div'):formattedReply(source?result.answer.slice(0,-source[0].length):result.answer);
+    if(literal)reply.append(el('pre',result.answer,'vision-transcript'),copyControl(result.answer,'Copy text'));
+    if(source&&!literal){
         const credit=el('p',undefined,'answer-meta');
         const entry=el('a','Wiktionary contributors via Kaikki');
         entry.href=source[1];entry.target='_blank';entry.rel='noopener noreferrer';
@@ -147,7 +156,7 @@ function renderAnswer(container, result) {
         license.href='https://creativecommons.org/licenses/by-sa/4.0/';license.target='_blank';license.rel='noopener noreferrer';
         credit.append(entry,' · ',license);reply.querySelector('.answer').append(credit);
     }
-    const meta=result.model_name==='English dictionary'?'English dictionary · Offline':modelLabel(result.model_name)+' · General chat';
+    const meta=result.model_name==='English dictionary'?'English dictionary · Offline':modelLabel(result.model_name)+(result.vision?' · Vision':' · General chat');
     container.append(reply,el('p',meta,'answer-meta'));
     if(result.related?.length){
       const synonyms=el('details');synonyms.append(el('summary','Related meanings · Princeton WordNet'));
@@ -164,14 +173,10 @@ function renderAnswer(container, result) {
     if ('speechSynthesis' in window) {
       const listen=el('button','Read aloud');
       listen.onclick=()=>{
-        const speech=window.speechSynthesis;
-        if (listen.textContent==='Stop reading') { speech.cancel(); listen.textContent='Read aloud'; return; }
-        const voice=speech.getVoices().find(v=>v.localService && v.lang.startsWith('en'));
-        if (!voice) { notice('No local English voice available.'); return; }
-        speech.cancel();
-        const u=new SpeechSynthesisUtterance(spokenText(result.answer));u.voice=voice;u.lang=voice.lang;
-        u.onend=u.onerror=()=>listen.textContent='Read aloud';
-        listen.textContent='Stop reading';speech.speak(u);
+        if(listen.textContent==='Stop reading'){stopVoice();return;}
+        stopVoice();
+        listen.textContent='Stop reading';
+        playLocal(result.answer,()=>{listen.textContent='Read aloud';});
       };
       container.append(listen);
     }
@@ -250,7 +255,9 @@ function renderAnswer(container, result) {
     if (/^[a-f0-9]{64}$/.test(source.document_id || '')) {
       const link = el('a', 'Open source PDF ↗');
       link.href = '/api/pdf/' + source.document_id + '#page=' + (Number(source.page) || 1);
-      link.target = '_blank'; link.rel = 'noopener'; details.append(link);
+      link.textContent='Read beside chat';
+      link.onclick=e=>{e.preventDefault();openReader(source.document_id,Number(source.page)||1);};
+      details.append(link);
     }
     grid.append(details);
   }
@@ -303,13 +310,17 @@ function renderAnswer(container, result) {
   });
   container.append(exportButton);
 }
-$('file').addEventListener('change', () => runTask(async () => {
+$('file').addEventListener('change', async () => {
+  if(state.indexing)return;
+  const originalTask=$('task').value;
+  state.indexing=true;sync();
+  try {
   const file = $('file').files[0]; if (!file) return;
   if (!file.name.toLowerCase().endsWith('.pdf') || file.size > 20 * 1024 * 1024 || !file.size) throw new Error('Choose a non-empty PDF smaller than 20 MB.');
   $('upload-status').textContent = 'Reading and indexing your PDF…';
   try {
     const task = await api('/api/documents?name=' + encodeURIComponent(file.name) + ($('vision').checked ? '&vision=1' : ''), { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file });
-    const result = await poll(task.job_id); state.selected.add(result.document.id); if (general()) $('task').value = 'auto'; await refresh();
+    const result = await poll(task.job_id); state.selected.add(result.document.id); if (general() && originalTask==='general' && !activeChat && $('depth').value!=='research') $('task').value = 'auto'; await refresh();
     $('upload-status').textContent = result.duplicate ? 'This PDF is already indexed.' : 'Ready · ' + result.document.chunks + ' passages indexed';
     if (result.visuals) {
       const v = result.visuals;
@@ -318,11 +329,17 @@ $('file').addEventListener('change', () => runTask(async () => {
     }
     if (result.scanned_pages?.length) $('upload-status').textContent += ' · Some scanned pages need OCR.';
   } catch (error) { $('upload-status').textContent = 'Upload did not finish.'; throw error; }
-  finally { $('file').value = ''; }
-}));
+  } catch(error){notice(error.message);}
+  finally { state.indexing=false;$('file').value = '';sync(); }
+});
 $('ask-form').addEventListener('submit', event => {
   event.preventDefault();
   const question = $('question').value.trim();
+  if(state.hasImages||state.loadingImages)return submitVision(question);
+  if(general() && $('depth').value==='research' && !state.selected.size){
+    $('library').open=true;
+    return notice('Select at least one PDF in Documents for Research.');
+  }
   if (!question || (!['code', 'edit', 'app', 'general', 'dictionary'].includes($('task').value) && !state.selected.size) || (!['app','dictionary','sources'].includes($('task').value) && !state.online)) return;
   if ($('task').value === 'edit' && !state.editing) return notice('Load a saved output before asking for an edit.');
   if (!state.busy) enqueue({task:$('task').value,artifact_id:state.editing?.id||null,
@@ -430,6 +447,7 @@ function sidebar(open) {
 }
 function panel(id) {
   sidebar(true);
+  if($(id).closest('#extras'))$('extras').open=true;
   $(id).open = true;
   $(id).scrollIntoView({block:'nearest'});
 }
@@ -459,8 +477,9 @@ $('search-toggle').onclick = () => {
 $('filter').oninput = filterOutputs;
 $('question').oninput = resizeQuestion;
 $('clear').onclick = () => {
+  clearVision();
   $('output-editor').open = false; $('question').value = ''; resizeQuestion();
-  activeChat=null; restoreDraft();  window.speechSynthesis?.cancel(); $('task').value = 'general'; sync(); notice();
+  activeChat=null; updateProjectLabel();restoreDraft();  window.speechSynthesis?.cancel(); $('task').value = 'general'; sync(); notice();
   if (mobile.matches) sidebar(false);
   $('question').focus();
 };
@@ -559,7 +578,7 @@ async function historyStore(method,value) {
 function historyError(){notice('Chat history unavailable. Check browser storage permissions and free space.');}
 function openChat(chat) {
   if(state.busy)return;
-  stopVoice();notice();activeChat=chat;
+  stopVoice();notice();clearVision();activeChat=chat;state.folder=chat.folder||'';updateProjectLabel();
   $('conversation').replaceChildren();$('output-editor').open=false;
   for(const [index,{question,result}] of chat.entries.entries()){
     const msg=el('article',undefined,'message');
@@ -569,6 +588,7 @@ function openChat(chat) {
   $('task').value=chat.task==='edit'?'general':chat.task;
   restoreDraft();renderDocuments();sync();showActive();
   $('conversation').scrollTop=$('conversation').scrollHeight;
+  $('chat-filter').value='';showChats().catch(historyError);
   if(mobile.matches)sidebar(false);
 }
 async function showChats(){
@@ -578,6 +598,9 @@ async function showChats(){
   filter.replaceChildren(new Option('All chats',''),new Option('Favourites','favorites'),new Option('Archived','archive'));
   for(const folder of [...new Set(list.map(x=>x.folder).filter(Boolean))].sort())filter.append(new Option(folder,'folder:'+folder));
   if([...filter.options].some(o=>o.value===selected))filter.value=selected;
+  if(state.folder&&!Array.from(filter.options).some(o=>o.value==='folder:'+state.folder))
+    filter.add(new Option(state.folder,'folder:'+state.folder));
+  if(state.folder&&(!selected||selected.startsWith('folder:')))filter.value='folder:'+state.folder;
   $('chats').replaceChildren();
   let lastGroup='';
   for(const chat of list.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||b.updated-a.updated)){
@@ -589,7 +612,9 @@ async function showChats(){
     const group=chat.pinned?'Pinned':date.toDateString()===new Date().toDateString()?'Today':date.toLocaleDateString();
     if(group!==lastGroup){$('chats').append(el('div',group,'chat-date'));lastGroup=group;}
     const row=el('div',undefined,'chat-row'),open=el('button',(chat.archived?'Archived · ':chat.pinned?'★ ':'')+chat.title);
-    open.title=chat.title;open.onclick=()=>openChat(chat);
+    open.title=chat.title;open.dataset.chatId=chat.id;
+    if(chat.id===activeChat?.id)open.setAttribute('aria-current','page');
+    open.onclick=()=>openChat(chat);
     const menu=el('details'),actions=el('summary','•••');
     actions.setAttribute('aria-label','Chat actions');menu.append(actions);
     for(const label of ['Rename','Move to folder',chat.pinned?'Unpin':'Pin',chat.archived?'Restore':'Archive','Export','Delete']){
@@ -607,6 +632,7 @@ async function showChats(){
             const name=prompt('Folder name (leave blank to remove)',chat.folder||'');
             if(name===null)return;
             chat.folder=name.trim().slice(0,60);await historyStore('put',chat);
+            if(activeChat?.id===chat.id){activeChat.folder=state.folder=chat.folder;updateProjectLabel();}
           }else if(label==='Rename'){
             const name=prompt('Chat name',chat.title)?.trim();if(!name)return;
             chat.title=name.slice(0,120);await historyStore('put',chat);
@@ -626,96 +652,13 @@ async function showChats(){
     row.append(open,menu);$('chats').append(row);
   }
 }
-$('chat-filter').onchange=()=>showChats().catch(historyError);
+$('chat-filter').onchange=()=>{
+  const v=$('chat-filter').value;
+  if(v.startsWith('folder:')||state.folder){state.folder=v.startsWith('folder:')?v.slice(7):'';$('clear').click();}
+  showChats().catch(historyError);
+};
 $('chat-search').oninput=()=>showChats().catch(historyError);
 showChats().catch(historyError);
-let capture=null,voiceEpoch=0;
-function voiceStatus(text){$('voice-status').textContent=text}
-function releaseCapture(c){
-  $('level').value=0;clearTimeout(c.timer);c.stream?.getTracks().forEach(t=>t.stop());
-  c.node?.disconnect();c.source?.disconnect();c.ctx?.close().catch(()=>{});
-  $('mic').setAttribute('aria-pressed','false');$('mic').setAttribute('aria-label','Start voice input');
-}
-function stopVoice(){
-  voiceEpoch++;endHands();
-  if(capture)releaseCapture(capture);
-  capture=null;window.speechSynthesis?.cancel();voiceStatus('Microphone off');
-}
-async function finishRecording(c){
-  if(capture!==c||!c.node)return;
-  capture=null;releaseCapture(c);
-  if(!c.heard){voiceStatus('No speech detected. Try again.');resumeHands();return}
-  const pcm=new Int16Array(c.length);let offset=0;
-  for(const chunk of c.parts){pcm.set(chunk,offset);offset+=chunk.length}
-  await runTask(async()=>{
-    voiceStatus('Transcribing locally…');
-    try{
-      const job=await api(c.session?'/api/voice?hands=1':'/api/voice',{method:'POST',body:pcm.buffer});
-      const result=await poll(job.job_id);
-      if(c.epoch!==voiceEpoch)return;
-      if(c.session){handleSpeech(c.session,result.text);return}
-      const q=$('question'),text=[q.value.trim(),result.text].filter(Boolean).join(' ');
-      q.value=text.slice(0,2000);resizeQuestion();q.focus();
-      voiceStatus(text.length>2000?'Transcript trimmed to 2,000 characters.':'Review your transcript and press Send.');
-    }catch(e){endHands();voiceStatus('Transcription stopped.');throw e}
-  });
-}
-$('mic').onclick=async()=>{
-  if(capture){if(capture.node)await finishRecording(capture);else stopVoice();return}
-  if(state.busy)return;
-  window.speechSynthesis?.cancel();document.querySelector('.voice-settings').open=true;
-  const c=capture={epoch:voiceEpoch,session:handsSession,parts:[],length:0,heard:false,silent:0};
-  voiceStatus('Waiting for microphone permission…');
-  try{
-    c.ctx=new AudioContext({sampleRate:16000});
-    await c.ctx.resume();
-    if(capture!==c)return;
-    c.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-    if(capture!==c){c.stream.getTracks().forEach(t=>t.stop());return}
-    c.source=c.ctx.createMediaStreamSource(c.stream);
-    c.node=c.ctx.createScriptProcessor(2048,1,1);
-    c.node.onaudioprocess=e=>{
-      if(capture!==c)return;
-      const samples=e.inputBuffer.getChannelData(0).subarray(0,720000-c.length);
-      const data=Int16Array.from(samples,x=>Math.max(-32768,Math.min(32767,x*32767)));
-      c.parts.push(data);c.length+=data.length;
-      const power=samples.reduce((sum,x)=>sum+x*x,0)/Math.max(1,samples.length);
-      $('level').value=Math.min(1,Math.sqrt(power)*6);
-      if(power>.0001){c.heard=true;c.silent=0}
-      else c.silent+=samples.length;
-      if(c.length>=720000||(c.heard&&c.silent>28800))finishRecording(c);
-    };
-    c.source.connect(c.node);c.node.connect(c.ctx.destination);
-    $('mic').setAttribute('aria-pressed','true');$('mic').setAttribute('aria-label','Finish dictation');
-    voiceStatus(handsSession?'Listening for “Hey ATLAS”…':'Listening locally… Tap again to finish or pause for two seconds.');
-    c.timer=setTimeout(()=>finishRecording(c),45000);
-  }catch(e){
-    if(capture===c){stopVoice();voiceStatus(e.name==='NotAllowedError'?'Microphone permission denied. Enable it in browser settings.':'Microphone unavailable. Check the input device.')}
-  }
-};
-$('stop-voice').onclick=stopVoice;
-function spokenText(text) {
-  return text.split('\n\nWiktionary contributors via Kaikki')[0];
-}
-function speakReply(text) {
-  if ((!$('voice-replies').checked&&!handsSession)||!text){resumeHands();return;}
-  const synth=window.speechSynthesis;
-  const voice=synth?.getVoices().find(v=>v.localService && v.lang.startsWith('en'));
-  if (!voice) { voiceStatus('No local English voice available. You can still read the reply.');resumeHands();return; }
-  synth.cancel();
-  const spoken=spokenText(text).replace(/\x60{3}[\s\S]*?(?:\x60{3}|$)/g,' Code block omitted. ').replace(/\[S\d+\]/g,'');
-  const utterance=new SpeechSynthesisUtterance(spoken.slice(0,6000));utterance.voice=voice;
-  utterance.rate=Number($('speech-rate').value);utterance.pitch=Number($('speech-pitch').value);
-  utterance.onend=()=>{voiceStatus('Finished speaking.');resumeHands();};
-  utterance.onerror=()=>{voiceStatus('Speech stopped. Your text reply is still available.');resumeHands();};
-  voiceStatus('Speaking reply');synth.speak(utterance);
-}
-$('voice-replies').onchange=()=>{if(!$('voice-replies').checked)stopVoice()};
-$('clear').addEventListener('click',stopVoice);
-$('ask-form').addEventListener('submit',stopVoice,true);
-window.addEventListener('pagehide',stopVoice);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()});
-
 async function refreshReadiness(health) {
   const issues = [];
   if (!health.ollama) issues.push('Ollama is offline. Start Ollama locally.');

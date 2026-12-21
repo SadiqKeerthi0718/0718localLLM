@@ -1,0 +1,36 @@
+:root{--rail:264px;--surface:#202123}
+.brand{gap:10px;letter-spacing:1px}.brand span{flex:1}.atlas-mark{width:26px;height:30px;stroke:#8cafff;stroke-width:1.5}
+#commands{display:flex;justify-content:space-between;color:var(--muted)}kbd{font-size:11px;border:1px solid #8884;border-radius:4px;padding:2px}
+#extras{margin-top:8px}#saved-files{margin-top:12px}#chats{max-height:none;min-height:90px;flex:1}#recent{min-height:0}
+#sidebar footer{position:sticky;bottom:-8px;background:inherit;padding-block:12px}
+#welcome{display:grid;justify-items:center;gap:14px}#welcome .atlas-mark{width:42px;height:46px}
+main:has(#welcome) .conversation{flex-basis:42%}
+.composer-area,.message{width:min(780px,calc(100% - 40px))}
+#ask-form{border-radius:24px;padding:12px;flex-wrap:wrap}#question{flex-basis:calc(100% - 50px);padding:8px 0}#model{margin-right:auto}
+.response-controls{font-size:12px;margin-bottom:9px}.response-controls button{margin-left:0}.response-controls #priority{margin-left:auto}
+#suggestions button{border:1px solid #8883;margin-top:3px}main:has(#welcome) #suggestions{flex-direction:row;flex-wrap:wrap;justify-content:center}
+.message .reply-prose,.message .question{font-family:var(--reading-font,system-ui)}
+.message-tools{gap:8px}.reply-more{position:relative}.reply-more[open]{padding:8px}.reply-more button{display:block}
+.streaming:after{animation:blink18 1s steps(2) infinite}@keyframes blink18{50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.streaming:after{animation:none}}
+.surface{width:min(560px,94vw);max-height:80dvh;overflow:auto;background:var(--surface);color:inherit;border:1px solid #8885;border-radius:18px;padding:18px}
+.surface::backdrop{background:#0008}.surface-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.surface label{display:block;margin-block:14px}.surface p{font-size:13px;color:var(--muted)}
+#nav-list{display:grid;gap:4px;margin-top:12px}#nav-list button{text-align:left;padding:12px;overflow-wrap:anywhere}
+#nav-list button:hover,#nav-list button:focus-visible{background:#8883}#save-project{background:var(--accent);color:white}
+#reader{position:fixed;right:0;top:0;width:42vw;height:100dvh;background:var(--surface);border-left:1px solid #8884;z-index:3;display:flex;flex-direction:column;padding:12px}
+.reading main{margin-right:42vw}.reader-top{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.reader-top strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#page-number{width:60px}#page-scroll{overflow:auto;flex:1;margin-top:10px}#page-image{width:100%;height:auto;display:block}
+#project-label{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9dbbff}
+[data-theme=light]{--surface:#fff}[data-theme=light] .response-controls :is(select,button){background:#f1f2f4;color:#333}
+[data-theme=oled]{--surface:#101010}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--accent,#3975da);outline-offset:2px}
+@media(max-width:1100px){header #temporary{font-size:0}header #temporary:after{content:'◌';font-size:18px}.reading header #options{max-width:100px}.reading header #project-label{max-width:65px}}
+@media(max-width:760px){#reader{width:100%;top:45%;height:55%;box-shadow:0 -10px 40px #0005}.reading main{margin-right:0;height:45dvh}.reading .conversation{min-height:70px}.composer-area{width:calc(100% - 24px)}#project-label{max-width:85px}main:has(#welcome) .conversation{flex-basis:36%}#suggestions button{font-size:12px}.response-controls{gap:4px}#priority{max-width:120px}header{flex-wrap:wrap}}
+
+.pinned-reply{border-left:2px solid var(--accent,#3975da);padding-left:16px}.pinned-reply>.question:before{content:'Pinned · ';font-size:12px;color:var(--muted)}
+#nav-list button{white-space:normal}
+
+.reading header{flex-wrap:wrap}.reading header #temporary{font-size:0}.reading header #temporary:after{content:'◌';font-size:18px}.reading header #options{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.reading header #project-label{max-width:90px}
+[data-theme=light] #project-label{color:#365aa3}
+@media(max-width:760px){.reading .voice-settings,.reading #suggestions{display:none!important}.reading .composer-area{padding-bottom:4px}.reading #ask-form{padding:6px}.reading #question{max-height:65px}}

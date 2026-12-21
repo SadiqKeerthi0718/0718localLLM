@@ -8,11 +8,12 @@ let resources = Bundle.main.resourceURL!
 let backend = resources.appendingPathComponent("atlas")
 
 @MainActor
-final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler, NSWindowDelegate {
     var window: NSWindow!
     var web: WKWebView!
     var server: Process?
     var ollama: Process?
+    var previousFrame: NSRect?
     var stopping = false
     var attempts = 0
     var ready = false
@@ -22,6 +23,7 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         do { try fm.createDirectory(at: support, withIntermediateDirectories:true) }
         catch { fail(error.localizedDescription); return }
         let config = WKWebViewConfiguration()
+        config.userContentController.add(self, name:"atlasPanel")
         config.preferences.isElementFullscreenEnabled = true
         config.mediaTypesRequiringUserActionForPlayback = []
         web = WKWebView(frame:.zero, configuration:config)
@@ -34,6 +36,7 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         window.styleMask.remove(.fullSizeContentView)
         window.title = "ATLAS"
         window.minSize = NSSize(width:620,height:510)
+        window.delegate = self
         window.isReleasedWhenClosed = false
         window.center()
         window.setFrameAutosaveName("ATLAS workspace")
@@ -75,6 +78,14 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         edit.addItem(withTitle:"Find in Chat",action:#selector(find),keyEquivalent:"f").target = self
         let view = menu("View")
         view.addItem(withTitle:"Toggle Sidebar",action:#selector(sidebar),keyEquivalent:"s").target = self
+        view.addItem(withTitle:"Command Palette",action:#selector(commands),keyEquivalent:"k").target = self
+        let studio = view.addItem(withTitle:"Code Studio",action:#selector(codeStudio),keyEquivalent:"k")
+        studio.keyEquivalentModifierMask = [.command,.shift]
+        studio.target = self
+        let talkItem = view.addItem(withTitle:"Dictate or Interrupt",action:#selector(voiceInput),keyEquivalent:"v")
+        talkItem.keyEquivalentModifierMask = [.command,.option]
+        talkItem.target = self
+        view.addItem(withTitle:"Voice Assistant",action:#selector(voicePanel),keyEquivalent:"j").target = self
         view.addItem(withTitle:"Learning",action:#selector(learning),keyEquivalent:"l").target = self
         view.addItem(withTitle:"Diagnostics",action:#selector(diagnostics),keyEquivalent:"d").target = self
         view.addItem(withTitle:"Open in Browser",action:#selector(browser),keyEquivalent:"b").target = self
@@ -90,6 +101,38 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     @objc func settings(){click("preferences")}
     @objc func sidebar(){click("side")}
     @objc func find(){click("find-chat")}
+    @objc func commands(){click("commands")}
+    @objc func codeStudio(){click("open-studio")}
+    @objc func voiceInput(){web.evaluateJavaScript("talk()")}
+    @objc func voicePanel(){
+        web.evaluateJavaScript("miniVoice(document.getElementById('voice-mini').hidden)")
+    }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.name == "atlasPanel",
+              message.frameInfo.securityOrigin.host == "127.0.0.1",
+              message.frameInfo.securityOrigin.port == 8765,
+              let open = message.body as? Bool else { return }
+        setPanel(open)
+    }
+    func setPanel(_ open: Bool){
+        if open, previousFrame == nil, !window.styleMask.contains(.fullScreen) {
+            previousFrame = window.frame
+            window.setFrameAutosaveName("")
+            window.minSize = NSSize(width:400,height:275)
+            window.level = .floating
+            let screen = window.screen?.visibleFrame ?? window.frame
+            let target = NSRect(x:screen.maxX-472,y:screen.maxY-320,width:450,height:300)
+            window.setFrame(target,display:true,animate:true)
+        } else if !open, let frame = previousFrame {
+            previousFrame = nil
+            window.level = .normal
+            window.minSize = NSSize(width:620,height:510)
+            window.setFrame(frame,display:true,animate:true)
+            window.setFrameAutosaveName("ATLAS workspace")
+        }
+    }
+    func windowWillMiniaturize(_ notification: Notification){web.evaluateJavaScript("stopVoice()")}
+    func applicationWillHide(_ notification: Notification){web.evaluateJavaScript("stopVoice()")}
     @objc func learning(){click("open-learning")}
     @objc func diagnostics(){web.evaluateJavaScript("toolPage('monitor')")}
     @objc func browser(){NSWorkspace.shared.open(URL(string:origin)!)}
@@ -177,6 +220,7 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         for p in [server,ollama].compactMap({$0}) where p.isRunning{p.terminate()}
     }
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {
+        setPanel(false)
         status.removeFromSuperview()
         webView.evaluateJavaScript("typeof toolPage==='function' && typeof learningAction==='function' && !!navigator.locks") {result,error in
             if result as? Bool != true { self.fail("The workspace could not load all its local tools. Reopen ATLAS.") }

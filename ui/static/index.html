@@ -1,52 +1,104 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS · Evidence workspace</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/vendor/github-dark.min.css">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS · Local workspace</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/vendor/github-dark.min.css">
 <script src="/vendor/markdown-it.min.js" defer></script>
 <script src="/vendor/highlight.min.js" defer></script>
 <script src="/vendor/katex.min.js" defer></script>
 <script src="/vendor/auto-render.min.js" defer></script>
-<script src="/app.js" defer></script><script src="/workspace.js" defer></script><script src="/tools.js" defer></script><script src="/learning.js" defer></script></head>
-<body><a class="skip-link" href="#question">Skip to question</a><div class="app">
-<aside id="sidebar"><div class="brand">ATLAS<button id="close-side" aria-label="Close sidebar">‹</button></div>
+<script src="/app.js" defer></script><script src="/voice.js" defer></script><script src="/workspace.js" defer></script><script src="/tools.js" defer></script><script src="/vision.js" defer></script><script src="/studio.js" defer></script><script src="/learning.js" defer></script><link rel="stylesheet" href="/interface.css"><script src="/interface.js" defer></script></head>
+<body><a class="skip-link" href="#question">Skip to question</a><div id="voice-mini" hidden>
+<div class="voice-row"><strong>ATLAS · Voice</strong><button id="voice-expand">Return to chat ↗</button></div>
+<div class="voice-row"><i id="voice-orb"></i><span id="mini-status" role="status">Microphone off</span></div>
+<p id="mini-text"></p>
+<div class="voice-row"><button id="mini-hands">Start hands-free</button><button id="mini-talk">Dictate</button><button id="mini-stop">Stop</button></div>
+</div><div class="app">
+<aside id="sidebar"><div class="brand"><svg class="atlas-mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M4 33 18 6q2-4 4 0l14 27H4Z"/><path d="M11 33 21 15l9 18M5 31l13-8 15 7"/></svg><span>ATLAS</span><button id="close-side" aria-label="Close sidebar">‹</button></div>
 <button id="clear"><svg viewBox="0 0 24 24"><path d="M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6M10 14l1-4 8-8 3 3-8 8z"/></svg>New chat</button>
+<button id="commands">Search &amp; commands<kbd>⌘K</kbd></button>
+<button id="projects">Projects</button><button id="saved-answers">Saved replies</button>
 <details id="library"><summary>Documents <span id="doc-count">0</span></summary><section><label class="upload" for="file"><span class="upload-icon">＋</span><strong>Add a PDF</strong><span>PDF · local OCR · up to 20 MB</span><input id="file" type="file" accept="application/pdf,.pdf"></label><label class="toggle"><input type="checkbox" id="vision"> Describe images on up to 6 pages</label>
 <div id="documents" class="documents"><p class="muted small">No documents yet.</p></div><p id="upload-status" class="small" role="status" aria-live="polite"></p></section></details>
+<button id="open-studio">Code Studio</button><button id="open-tools">Memory · Diagnostics</button>
+<details id="extras"><summary>More tools</summary>
 <details id="research"><summary>Research settings</summary><section class="settings"><label for="task">Task</label><select id="task"><option value="general">General chat</option><option value="dictionary">Dictionary</option><option value="auto">Detect study task</option><option value="sources">Source excerpts</option><option value="qa">Document Q&amp;A</option><option value="exam">Exam answer</option><option value="summary">Revision notes</option><option value="quiz">Practice quiz</option><option value="questions">Question selection</option><option value="compare">Document comparison</option><option value="app">App handoff · open a supported app</option><option value="edit">Revise selected saved file</option><option value="code">Code drafting · no documents required</option></select><p id="task-hint" class="muted small"></p><label for="mode">Model workflow</label><select id="mode"><option value="single">Single model</option><option value="auto">Automatic · 4B / 8B routing</option><option value="review">Draft and review</option><option value="compare">Compare answers</option></select>
 <label for="large-model">Advanced model · choose an installed 8B</label><select id="large-model"><option value="">No advanced model selected</option></select><p class="muted small">Calls run sequentially. Automatic routing uses question complexity cues, not a trained classifier.</p>
 <label for="retrieval">Retrieval</label><select id="retrieval"><option value="hybrid">Hybrid · dense + keyword</option><option value="adaptive">Adaptive · resource-aware</option></select>
 <label class="toggle"><input type="checkbox" id="verify" checked><span>Check claims against evidence</span></label><p class="muted small">Claim checks are model judgments, not a guarantee of correctness.</p></section></details>
 <section class="saved-work" hidden><h2>Saved outputs</h2><label for="saved-output">Open a saved file</label><select id="saved-output"><option value="">Choose an output</option></select><p class="muted small">Files stay in this workspace. Code drafts are not executed automatically.</p></section>
 <details class="app-connections"><summary>App connections</summary><p class="muted small">Launch and handoff only. Your accounts, chats and IDE contents are not connected.</p><label for="connection-url">URL for Safari / Chrome</label><input id="connection-url" type="url" maxlength="2048" value="http://127.0.0.1:8765/"><div id="connection-apps" class="connection-apps">Checking installed apps…</div><button type="button" id="connections-refresh" class="text-button">Refresh app status</button><hr><h3>Personal WhatsApp</h3><label for="wa-phone">Recipient number including country code</label><input id="wa-phone" type="tel" maxlength="30" placeholder="+country code and number" autocomplete="off"><label for="wa-message">Message to prepare</label><textarea id="wa-message" rows="3" maxlength="3000" placeholder="Type the exact message"></textarea><button type="button" id="wa-prepare">Prepare WhatsApp draft</button><div id="wa-draft" aria-live="polite"></div><p id="connection-status" class="muted small" role="status"></p></details>
-<button id="open-learning">Learning</button><button id="open-tools">Memory · Code · Diagnostics</button><button id="editor-toggle">File editor</button><div class="recent-head">Chats on this browser</div><input id="chat-search" placeholder="Search chats" aria-label="Search chats"><select id="chat-filter" aria-label="Filter chats"><option value="">All chats</option></select><div id="chats"></div><div class="recent-head">Recent outputs<button id="search-toggle" aria-label="Search recent outputs"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div>
-<input id="filter" hidden placeholder="Search outputs" aria-label="Search outputs"><div id="recent"></div><details class="readiness-panel" id="readiness-panel"><summary><span id="readiness-title">Checking system readiness…</span></summary><p id="readiness-text" role="status" class="small muted"></p></details><footer><span id="health-dot" class="dot"></span><span id="health">Connecting to Ollama</span><button id="refresh" class="text-button" aria-label="Refresh connection">↻</button></footer></aside>
-<button id="shade" aria-label="Dismiss sidebar"></button><main><header><button id="side" aria-label="Toggle sidebar"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="M9 4v16"/></svg></button><button id="options">Study tools ⌄</button><button id="find-chat" aria-label="Search conversation">Search</button><button id="theme">Theme</button><button id="preferences" aria-label="Settings">⚙</button></header>
+<button id="open-learning">Learning</button><button id="editor-toggle">File editor</button></details>
+<div class="recent-head">Conversations<button id="toggle-filter" aria-label="Search and filter chats" aria-expanded="false">Filter</button></div>
+<div id="chat-filters" hidden><input id="chat-search" placeholder="Search chats" aria-label="Search chats"><select id="chat-filter" aria-label="Filter chats"><option value="">All chats</option></select></div><div id="chats"></div><details id="saved-files"><summary>Saved outputs</summary><div class="recent-head">Recent outputs<button id="search-toggle" aria-label="Search recent outputs"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div>
+<input id="filter" hidden placeholder="Search outputs" aria-label="Search outputs"><div id="recent"></div></details><details class="readiness-panel" id="readiness-panel"><summary><span id="readiness-title">Checking system readiness…</span></summary><p id="readiness-text" role="status" class="small muted"></p></details><footer><span id="health-dot" class="dot"></span><span id="health">Connecting to Ollama</span><button id="refresh" class="text-button" aria-label="Refresh connection">↻</button></footer></aside>
+<button id="shade" aria-label="Dismiss sidebar"></button><main><header><button id="side" aria-label="Toggle sidebar"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="M9 4v16"/></svg></button><button id="options">Study tools ⌄</button><button id="project-label" hidden></button><button id="find-chat" aria-label="Search conversation">Search</button><button id="temporary" title="Temporary chat" aria-label="Temporary chat">Temporary chat</button><button id="theme">Theme</button><button id="preferences" aria-label="Settings">⚙</button></header>
 <div id="find-bar" hidden><input id="find-text" type="search" placeholder="Find in this conversation" aria-label="Find in this conversation"><button id="next-match">Next</button><button id="close-find">Close</button></div><div id="notice" class="notice" hidden role="alert"></div>
-<div id="conversation" class="conversation" aria-live="polite"><div id="welcome"><h1>Ready when you are.</h1></div></div>
+<div id="conversation" class="conversation" aria-live="polite"><div id="welcome"><svg class="atlas-mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M4 33 18 6q2-4 4 0l14 27H4Z"/><path d="M11 33 21 15l9 18M5 31l13-8 15 7"/></svg><h1>Ready when you are.</h1></div></div>
 <details id="output-editor" class="output-editor"><summary>File editor and calculation tool</summary><div class="editor-content"><label for="output-title">File title</label><input id="output-title" maxlength="160" placeholder="My revision notes"><label for="output-text">File content or calculation code</label><textarea id="output-text" rows="10" maxlength="120000" placeholder="Edit notes, code, or a calculation such as print(12 * 8)"></textarea><label for="output-revision">Revision</label><select id="output-revision"><option value="">New file</option></select><div class="editor-actions"><button type="button" id="save-output">Save revision</button><button type="button" id="new-output">New file</button><button type="button" id="run-calculation">Run calculation</button></div><p class="muted small">Run calculation supports numbers, assignments and print only. Imports, loops, general Python, shell execution and internal desktop control are unavailable. Supported apps can be opened from App connections.</p><pre id="tool-output" role="status" aria-live="polite"></pre></div></details>
 <div class="composer-area"><button id="bottom" hidden aria-label="Jump to latest reply">↓</button>
+<div id="vision-tray" hidden>
+<div id="vision-images"></div>
+<select id="vision-mode" aria-label="Image task">
+<option value="analyze">Analyze image</option><option value="ocr">Extract text · offline</option>
+<option value="notes">Handwriting</option><option value="chart">Chart or diagram</option><option value="code">Debug screenshot</option>
+<option value="math">Solve math</option><option value="compare">Compare images</option></select>
+<small>Up to 3 images · Queued locally. Text and descriptions stay in chat.</small></div>
+<div class="response-controls">
+<button id="attach-image" aria-label="Attach image" type="button" title="Attach, paste or drop up to three images">Image</button>
+<input id="vision-files" type="file" multiple hidden accept="image/jpeg,image/png,image/webp">
+<select id="depth" aria-label="Response mode" title="Thinking reviews a draft. Research checks selected PDFs.">
+<option value="instant">Instant</option><option value="thinking">Thinking</option><option value="research">Research · PDFs</option></select>
+<select id="priority" aria-label="Queue priority"><option value="normal">Normal priority</option><option value="high">High priority</option><option value="low">Background</option></select>
+</div>
 <div id="queue" hidden aria-label="Request queue"></div><form id="ask-form">
 <button id="add" type="button" aria-label="Add or select documents">+</button>
 <textarea id="question" maxlength="2000" rows="1" placeholder="Ask ATLAS" aria-label="Ask ATLAS" required></textarea>
 <select id="model" aria-label="Select local model"><option value="">Models</option></select>
-<button id="mic" type="button" aria-label="Start voice input" aria-pressed="false">🎙</button>
+<button id="mic" type="button" aria-label="Start voice input" aria-pressed="false">Mic</button>
 <button type="button" hidden id="stop-generation">Stop</button><button id="send" type="submit" aria-label="Send question"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>
 <div class="under"><button id="selection-hint"></button><span id="activity" role="status"></span></div>
-<details class="voice-settings"><summary>Voice assistant</summary><p>Speech is transcribed on this Mac. Tap the microphone to start and again to finish. Review before sending.</p><label><input type="checkbox" id="voice-replies"> Speak replies using a local English voice</label><button type="button" id="hands">Start hands-free</button>
-<p>Say “Hey ATLAS” followed by your question without pausing. While active, speech is transcribed on this Mac. Matching speech sends automatically in General chat. Say “Hey ATLAS, stop listening” to finish.</p>
+<details class="voice-settings"><summary>Voice assistant</summary>
+<div class="voice-row"><button id="hands" aria-pressed="false">Start hands-free</button>
+<button id="voice-panel">Mini assistant</button><button id="interrupt">Dictate</button>
+<button id="stop-voice">Stop voice</button></div>
+<p id="voice-status" role="status" aria-live="polite">Microphone off</p>
 <meter id="level" min="0" max="1" value="0" aria-label="Microphone level"></meter>
-<label>Speed <input type="range" id="speech-rate" min="0.6" max="1.6" step="0.1" value="1"></label>
-<label>Pitch <input type="range" id="speech-pitch" min="0.6" max="1.5" step="0.1" value="1"></label>
-<button type="button" id="stop-voice">Stop microphone and speech</button><p id="voice-status" role="status" aria-live="polite">Microphone off</p></details><div id="suggestions"><button data-task="summary">▤　Summarize my notes</button><button data-task="quiz">◎　Make a practice quiz</button><button data-task="compare">⇄　Compare documents</button></div></div></main>
-</div><dialog id="prefs"><form method="dialog"><h2>Preferences</h2>
+<div class="voice-row"><label>Wake phrase <input id="wake-phrase" value="Hey ATLAS" maxlength="40" autocomplete="off"></label>
+<label>Pause <select id="voice-pause"><option value="800">Short · 0.8s</option><option value="1400" selected>Normal · 1.4s</option><option value="2200">Long · 2.2s</option></select></label></div>
+<p>Say the phrase and your question together. Matching speech sends automatically. Say “stop listening” after the phrase to finish. Use ⌘⇧Space or Ctrl+Shift+Space to interrupt or dictate.</p>
+<label><input type="checkbox" id="voice-follow"> Accept follow-ups for 12 seconds without the wake phrase</label>
+<label><input type="checkbox" id="voice-barge"> Interrupt by speaking · loud sounds can trigger an automatic send. Use headphones.</label>
+<label><input type="checkbox" id="voice-replies"> Speak typed chat replies too</label>
+<div class="voice-row"><select id="local-voice" aria-label="Local English voice"></select><button id="voice-preview">Preview voice</button></div>
+<div class="voice-row"><label>Speed <input type="range" id="speech-rate" min="0.6" max="1.6" step="0.1" value="1"></label>
+<label>Pitch <input type="range" id="speech-pitch" min="0.6" max="1.5" step="0.1" value="1"></label></div>
+<p>Audio goes to local Whisper. Hands-free runs while this window is visible. Hiding it or closing this panel stops listening. Wake recognition can make mistakes.</p>
+</details><div id="suggestions"><button data-task="summary">▤　Summarize my notes</button><button data-task="quiz">◎　Make a practice quiz</button><button data-task="compare">⇄　Compare documents</button></div></div></main>
+<section id="reader" hidden aria-label="PDF reader">
+<div class="reader-top"><strong id="reader-title"></strong><button id="close-reader" aria-label="Close reader">×</button></div>
+<div class="reader-top"><button id="prev-page" aria-label="Previous page">‹</button><input id="page-number" type="number" min="1" aria-label="PDF page"><span id="page-total"></span><button id="next-page" aria-label="Next page">›</button>
+<button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="ask-page">Ask about PDF</button></div>
+<div id="page-scroll"><p id="reader-status" role="status"></p><img id="page-image" alt="PDF page" hidden></div></section>
+</div><dialog id="navigator" class="surface" aria-labelledby="nav-title">
+<div class="surface-head"><strong id="nav-title">Commands</strong><button id="nav-close" aria-label="Close dialog">×</button></div>
+<input id="nav-search" type="search" aria-label="Search commands and chats" placeholder="Find a command or conversation…" autocomplete="off">
+<div id="nav-list"></div></dialog>
+<dialog id="project-editor" class="surface" aria-labelledby="project-heading">
+<form id="project-form"><div class="surface-head"><strong id="project-heading">Project</strong><button type="button" id="project-close" aria-label="Close project settings">×</button></div>
+<label>Project name<input id="project-name" maxlength="60" required></label>
+<label>General chat instructions<textarea id="project-rules" maxlength="1200" rows="5" placeholder="For example, explain code in Java with a short example."></textarea></label>
+<p>Applies to new General chat requests in this project. Saved on this browser, separately from memory notes.</p>
+<button id="save-project" type="submit">Save and open</button></form></dialog>
+<dialog id="prefs"><form method="dialog"><h2>Preferences</h2>
+<label>Typeface<select id="typeface"><option value="system-ui">System</option><option value="Georgia">Serif</option><option value="ui-monospace">Monospace</option></select></label>
 <label>Text size<select id="font-size"><option value="15">Small</option><option value="16" selected>Medium</option><option value="18">Large</option></select></label>
 <label>Accent<select id="accent"><option value="#3975da">Blue</option><option value="#087f65">Green</option><option value="#8055cc">Violet</option></select></label>
 <label><input id="compact" type="checkbox"> Compact layout</label>
 <label><input id="reduce" type="checkbox"> Reduce motion</label>
 <label><input id="economy" type="checkbox"> Prefer 4B CV in Auto chat to save power</label>
 <button type="button" id="preload">Load selected model</button><span id="preload-status" role="status"></span>
-<p id="storage-info"></p><p>⌘ / Ctrl + F to find messages · ⌘ / Ctrl + Shift + O for a new chat</p>
+<p id="storage-info"></p><p>⌘ / Ctrl + K for commands · ⌘ / Ctrl + F to find messages · ⌘ / Ctrl + Shift + O for a new chat</p>
 <button>Done</button></form></dialog><dialog id="tools">
-<div class="tool-nav"><button data-tool="memory">Memory</button><button data-tool="studio">Code</button><button data-tool="monitor">Diagnostics</button><button data-tool="learning">Learning</button><button id="close-tools" aria-label="Close tools">×</button></div>
+<div class="tool-nav"><button data-tool="memory">Memory</button><button data-tool="studio">Code Studio</button><button data-tool="monitor">Diagnostics</button><button data-tool="learning">Learning</button><button id="close-tools" aria-label="Close tools">×</button></div>
 <section id="learning" hidden>
 <h2>Personal model</h2>
 <p>Review one question and ideal answer at a time. Ratings stay in chat history. Only approved pairs enter this Mac’s learning set. Remove private details first.</p>
@@ -65,24 +117,41 @@
 <section id="memory">
 <h2>Personal memory</h2><p>Only notes you save here can carry across General chats in this browser. Avoid secrets. Turning memory off keeps the notes on this device.</p>
 <label><input type="checkbox" id="remember-me"> Use saved notes in General chat</label>
-<textarea id="notes" rows="7" maxlength="1600" placeholder="Your preferences, projects and other details to remember"></textarea>
-<button id="save-notes">Save notes</button><button id="forget">Erase memory</button>
+<label>Memory scope <select id="scope"><option value="">Personal</option></select></label>
+<input id="scope-name" maxlength="45" placeholder="New project name" aria-label="New project name"><button id="add-scope">Create project</button>
+<p class="small">The selected scope applies to General chats in this browser. One note per line. Start a line with * to always include it. Other notes are matched by topic.</p>
+<textarea id="notes" rows="7" maxlength="12000" placeholder="Your preferences, projects and other details to remember"></textarea>
+<button id="save-notes">Save notes</button><button id="export-notes">Export scope</button><button id="forget">Erase scope</button><div id="note-list"></div>
 <p id="note-status" role="status"></p>
 <h3>Conversation context</h3><label><input type="checkbox" id="recall" checked> Include relevant older exchanges in this conversation</label><pre id="recap"></pre>
 </section>
 <section id="studio" hidden>
-<div class="tool-row"><button id="new-code">New file</button><label class="pick">Open files<input hidden id="pick-files" type="file" multiple></label>
+<div class="tool-row studio-head"><strong>Code Studio</strong><span id="studio-model"></span>
+<button id="new-code">New file</button><label class="pick">Open files<input hidden id="pick-files" type="file" multiple></label>
 <label class="pick">Open folder<input hidden id="pick-dir" type="file" multiple webkitdirectory></label>
-<button id="download-file">Download</button><button id="empty-project">Clear</button></div>
-<p>Download edits before closing. Checked files sent to local chat stay in the browser queue until completion or cancellation. Replies are saved in history.</p>
-<input id="file-search" type="search" placeholder="Search file names and code">
+<button id="download-file">Download file</button><button id="project-patch">Git patch</button><button id="empty-project">Clear</button></div>
+<div class="studio-layout"><div class="explorer">
+<strong>Files</strong><input id="file-search" type="search" placeholder="Search files and code">
 <div id="project-tree"></div>
-<div class="tool-row"><input id="filename" aria-label="File name"><select id="language" aria-label="Language"><option value="python">Python</option><option value="javascript">JavaScript</option><option value="html">HTML</option><option value="text">Other</option></select></div>
-<textarea id="code-input" aria-label="Code editor" rows="12" spellcheck="false"></textarea>
-<div class="tool-row"><button id="check-code">Check syntax</button><button id="run-code">Run isolated</button><button id="diff-code">Diff</button><button id="patch-code">Git patch</button><button id="preview-code">HTML preview</button><button id="explain-code">Explain</button><button id="debug-code">Debug</button><button id="test-code">Write tests</button></div>
-<textarea id="expected" rows="2" placeholder="Optional expected output"></textarea>
-<pre id="actual" role="status"></pre><iframe title="Static HTML preview" sandbox="" hidden id="preview"></iframe>
-<p>Python runs in WebAssembly and JavaScript in QuickJS. No package installation or host file access. HTML previews are static.</p>
-</section>
+<p>Check files for AI context and Run project imports. Working copies stay in this tab. Download edits before reloading.</p>
+<button id="remove-file">Remove from tab</button>
+</div><div class="studio-main">
+<div class="tool-row"><input id="filename" aria-label="File name"><select id="language" aria-label="Language"><option value="python">Python</option><option value="javascript">JavaScript</option><option value="html">HTML</option><option value="css">CSS</option><option value="text">Other</option></select>
+<button id="check-code">Check syntax</button><button id="run-code">Run isolated</button><button id="run-project" title="Run with checked sibling modules">Run project</button><button id="preview-code">Preview</button></div>
+<div class="editor-box"><div id="gutter" aria-hidden="true"></div><div class="editor-stack">
+<pre id="paint" aria-hidden="true"></pre><textarea id="code-input" aria-label="Code editor" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div></div>
+<div class="tool-row"><small id="cursor"></small><button id="diff-code">Diff</button><button id="restore-code">Revert</button><button id="patch-code">File patch</button><button id="explain-code">Explain</button><button id="debug-code">Suggest fix</button><button id="test-code">Write tests</button></div>
+<div class="tool-row"><input id="studio-request" maxlength="1200" placeholder="Describe a change to the active file…" aria-label="Coding instruction"><button id="propose-code">Propose edit</button><button id="cancel-code" hidden>Stop</button></div>
+<div id="studio-review" hidden><strong id="review-label"></strong><div class="review-pair"><pre id="review-old"></pre><pre id="review-new"></pre></div>
+<button id="accept-code">Accept</button><button id="reject-code">Reject</button></div>
+<div class="tool-row"><strong>Terminal</strong><small>Isolated Python WASM · QuickJS · no host shell</small></div>
+<pre id="studio-terminal" aria-label="Terminal log"></pre>
+<div class="tool-row"><strong>Output</strong><span id="copy-output"></span><button id="clear-output">Clear output</button></div>
+<pre id="actual" role="status"></pre><iframe title="Isolated web preview" sandbox="allow-same-origin" hidden id="preview"></iframe>
+<details><summary>Expected output</summary><textarea id="expected" rows="2" placeholder="Compare with the next run"></textarea></details>
+<p>Preview combines local HTML and CSS. JavaScript runs in QuickJS with limited text and style updates. No browser scripts or external resources.</p>
+</div></div></section>
 <section id="monitor" hidden><h2>Local system</h2><p id="monitor-state" role="status"></p><label>System RAM used <meter id="ram" min="0" max="100" high="85" optimum="45"></meter></label><div id="stats"></div><h3>Recent responses</h3><div id="metrics"></div><button id="report">Download diagnostics</button></section>
-</dialog></body></html>
+</dialog><dialog id="private-chat"><button id="end-private">End chat</button><h2>Temporary chat</h2>
+<p>No saved notes, chat history or persistent queue. Uses ATLAS Auto. Close to clear this conversation.</p>
+<div id="private-log" role="log"></div><form id="private-form"><textarea id="private-question" required maxlength="2000" placeholder="Ask privately" aria-label="Temporary question"></textarea><button id="private-send">Send</button></form></dialog></body></html>

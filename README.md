@@ -2,6 +2,51 @@
 
 Formerly AEG-RAG. ATLAS combines general chat, code drafting, and document answers with source evidence.
 
+## Workspace and navigation
+
+The sidebar groups Projects, Saved replies, Documents and Code Studio, with less frequent actions under More tools. Open the command palette with ⌘K or Ctrl+K to search commands and conversation titles. Arrow keys move through results and Enter opens one. The Mac Code Studio shortcut is now ⌘⇧K.
+
+Projects group chats and store up to 1,200 characters of General chat instructions. Create one from Projects and edit its instructions by clicking the project name in the header. Instructions are captured when a request is queued. Drafts are separate for each project and conversation. Memory scopes continue to be controlled in the Memory panel. Projects and saved replies live in the current browser or desktop profile.
+
+Use Save or Pin below a reply to find it later in Saved replies. More contains branching, feedback and teaching actions. Response details show the model, routing reason and review status when available. Preferences includes typeface, text size, accent and reduced motion. Dark, light and OLED themes remain available.
+
+Select Read beside a PDF citation, or Read in Documents, to view pages beside chat. The reader offers page selection and zoom. On small screens it uses the lower portion of the window. Ask about PDF selects the whole document for retrieval, so answers are not restricted to the displayed page. Pages are rendered as images. Use the original PDF for text selection. Drop one PDF on the composer to upload it, or attach up to three supported images for Vision.
+
+Run `python -m scripts.check_interface` with Playwright and Chrome for project drafts, saved and pinned replies, branch editing, command navigation, typography and PDF reading. The script uses temporary browser storage and the running local service.
+
+## Voice assistant
+
+Open **Voice assistant** below the composer. Tap the microphone for offline dictation, then review the draft before sending. **Start hands-free** opts into automatic sending in General chat. Say “Hey ATLAS, define serendipity” in one utterance. Change the wake phrase to two or more English words, for example “Hello Orbit”. Recognition uses local Whisper after a pause, so a wake phrase can be missed or misheard. Say the phrase followed by “stop listening” to end the session. Escape or Stop voice also turns off the microphone and cancels speech.
+
+Choose an installed local English voice and preview it. Voice choice, speed, pitch, silence duration and wake phrase persist on this browser. Listening and automatic sending never start on launch. The optional follow-up setting accepts a question started within 12 seconds after a spoken answer without the wake phrase. Interrupt a spoken hands-free reply to ask a replacement question without the phrase. The optional audio interruption detector monitors loud sounds during speech. Use headphones to reduce false triggers. Leave it off for manual interruption.
+
+In the Mac app use **⌘J** to toggle the floating mini assistant, and **⌥⌘V** to dictate, finish or interrupt. The workspace also accepts Ctrl/⌘ + Shift + Space. Shortcuts are in-app. The floating window can stay visible over other apps. Hiding, minimizing or closing the voice controls stops listening. The full-screen app and browser use an in-page panel. Speech synthesis depends on installed voices and WebKit support. Voice requests and answers are saved as regular chats. Local Whisper uses temporary audio files. No cloud speech service is configured.
+
+With Playwright and Chrome installed, run `python -m scripts.check_voice_assistant` to exercise the controls using simulated microphone and speech APIs.
+
+## ATLAS Vision
+
+Use **＋ Image** in General chat, paste a screenshot into the question box or drop images onto the composer. Attach up to three PNG, JPEG or WebP files, each up to 12 MB and 40 megapixels. The browser flattens transparency onto white and converts each image to JPEG up to 2,048 pixels on the long side. Crop small labels for best results.
+
+**Extract text** uses macOS Vision alone, including when Ollama is offline. The Mac app bundles its OCR helper. Development checkouts need Swift command-line tools. Other modes combine OCR with local Ollama `moondream:latest` observations and a selected Qwen model. The text model receives extracted evidence, not pixels. Auto, manual Ollama models and image-specific prompts are supported. Personal adapters and PDF retrieval are separate workflows. Compare needs two or three images. Use Handwriting, Chart or diagram, Debug screenshot or Solve math for targeted questions. Check labels, formulas, handwriting and small code against the original before relying on them.
+
+The browser holds resized images in IndexedDB while queued, including paused retries, and requests removal on completion or cancellation. The OCR helper uses a temporary file. Chat history retains the question, answer, descriptions and extracted text. Reattach the original to ask another visual question. The image workflow requires loopback Ollama for visual analysis. No new training is involved.
+
+Run `python -m scripts.check_vision --live` with Playwright and Chrome to exercise OCR, queue cleanup, responsive layout and two-chart comparison on the running app.
+
+## Response controls
+
+In General chat, choose **Instant** for a single reply or **Thinking** for a draft and a second pass with the same Ollama model. A second pass can still be wrong. ATLAS labels skipped or failed reviews. Calculator and dictionary shortcuts bypass model review. **Research** requires selected PDFs, combines adaptive and hybrid retrieval, and requests evidence checks. It saves document answers as workspace outputs.
+
+**ATLAS Auto** considers task cues, RAM, battery and available macOS CPU throttling signals. For quick conversation, it can compare median generation rates after three samples of at least 24 generated tokens per 4B model in this server session. Throughput measures speed only. Auto chat can try one other installed Qwen model on failure. Manual model selections stay fixed.
+
+Choose **Memory** to save notes. Scopes are browser-wide, so select the intended project before sending. Notes are off by default. Save edits or removals before changing scopes. Each scope holds up to 12,000 characters. Short banks are included in full. For longer banks, prefix important lines with an asterisk. ATLAS sends the bank to the local service for single-model Ollama chat and uses a cached BGE encoder when available, with keyword fallback. At most 1,600 characters of notes enter the prompt. Erasing notes leaves existing chat history intact.
+
+**Temporary chat** uses a separate conversation without saved notes, drafts, persistent queue or browser history. Close the dialog to clear it. The server processes replies in memory and the browser requests removal after each response. This does not guarantee secure erasure or control external logging.
+
+**High priority** moves a new request ahead of lower-priority pending work in other chats. It preserves earlier turns in its chat and does not interrupt active inference. Regular PDF indexing has a separate worker. Corpus operations share a lock and vision uploads use the inference queue. Open **Diagnostics** to see CPU, RAM, resource policy and recent timing samples.
+
+
 ## Research architecture
 
 Resource-Aware Adaptive Retrieval-Augmented Generation with Claim-Level Evidence Verification on Apple Silicon
@@ -58,7 +103,7 @@ selects the backend default, and `AEG_OLLAMA_URL` changes the local Ollama endpo
 
 The embedding, reranking, and NLI weights must be cached or downloadable on first use.
 On new uploads, macOS Vision attempts OCR for image pages with fewer than five text characters. Swift command line tools are required for OCR. Review extracted passages for errors. The application queues at most four tasks and
-runs ML work sequentially to limit memory contention. Adaptive mode can now load and reuse the reranker when budgets allow. The research router retains the
+runs language model generations sequentially to limit memory contention. Adaptive mode can now load and reuse the reranker when budgets allow. The research router retains the
 existing no-cold-start reranker policy; it may skip reranking.
 
 ### Verification and known limits
@@ -533,13 +578,15 @@ Run `.venv/bin/python -m pytest -q tests` for the Python suite. With the optiona
 
 ### Memory, accuracy, code, voice and diagnostics
 
-Open **Memory · Code · Diagnostics** from the sidebar. To set up a fresh checkout, install the dependencies from requirements.txt in your virtual environment and run `.venv/bin/python -m scripts.setup_studio`. This downloads checksum-pinned [CPython for WASI](https://github.com/vmware-archive/webassembly-language-runtimes) and [Princeton WordNet](https://wordnet.princeton.edu/) through the NLTK data distribution. WordNet's license is extracted to .aeg_workspace/WordNet-LICENSE.txt. The dictionary and Whisper setups above are separate.
+Open **Code Studio** or **Memory · Diagnostics** from the sidebar. To set up a fresh checkout, install the dependencies from requirements.txt in your virtual environment and run `.venv/bin/python -m scripts.setup_studio`. This downloads checksum-pinned [CPython for WASI](https://github.com/vmware-archive/webassembly-language-runtimes) and [Princeton WordNet](https://wordnet.princeton.edu/) through the NLTK data distribution. WordNet's license is extracted to .aeg_workspace/WordNet-LICENSE.txt. The dictionary and Whisper setups above are separate.
 
-- **Memory** is opt-in across chats. Enter notes, enable the checkbox and save. Remember on a message opens the question for editing before saving. Notes are limited to 1,600 characters and stored in the current browser origin. Erasing notes leaves prior messages intact. Within a conversation, ATLAS can retrieve up to four short excerpts from the preceding 100 older exchanges based on keyword relevance and recency. This extractive recap accompanies the existing six-turn window. Turn it off in Memory. Treat stored context as fallible. Code workspace prompts omit memory and previous conversation context.
+- **Memory** is opt-in across chats. Enter notes, enable the checkbox and save. Remember on a message opens the question for editing before saving. Notes are limited to 12,000 characters per scope with 1,600 characters per prompt and stored in the current browser origin. Erasing notes leaves prior messages intact. Within a conversation, ATLAS can retrieve up to four short excerpts from the preceding 100 older exchanges based on keyword relevance and recency. This extractive recap accompanies the existing six-turn window. Turn it off in Memory. Treat stored context as fallible. Code workspace prompts omit memory and previous conversation context.
 - **Accuracy** features include bounded arithmetic, a warning for some requests for live information, WordNet synonym groups and spelling suggestions for missing entries. Select PDFs and choose Source excerpts for verbatim passages from the local index. Matches use retrieval and keyword overlap. OCR errors are possible. Find PDF evidence searches for the original question. An excerpt alone does not verify a claim. Use Document Q&A with claim checks for model-based verification.
-- **Code** accepts up to 100 source files of 64 KB each from a file or folder picker. Search applies to names and text. Checked files can be sent to local General chat for explanation, debugging or test drafting within an 8,500-character serialized limit. The queue temporarily holds selected source until completion or cancellation. The chat retains the question and reply. Download edits before leaving the tab. Git patch exports a unified diff for an existing file. Review it and validate the path before applying. No repository is modified automatically.
-- **Run isolated** executes one snippet at a time on explicit request. Python uses a CPython 3.12 WebAssembly module without preopened host directories, with a 96 MiB linear memory limit and a fuel budget. JavaScript runs in QuickJS with 32 MiB and a two-second engine limit. A subprocess deadline of 15 seconds and output cap of 16 KiB also apply. Scripts have no host packages, browser DOM, Node APIs or interactive input. HTML preview is a stripped-down static preview in a sandboxed frame. Do not rely on these tools to execute hostile programs.
-- **Hands-free** starts from the Voice assistant panel in General chat with an empty queue and draft. Permit microphone access, then say “Hey ATLAS, define serendipity” without a long pause. Each turn requires the greeting. Local Whisper transcribes speech before checking for the greeting. Accidental activation and missed phrases are possible. Playback uses a local browser voice when available. Use “Hey ATLAS, stop listening” while listening or click Stop microphone and speech. Leaving the tab ends the session.
+- **Code Studio** opens from the sidebar or the Mac View menu (⌘⇧K). Import up to 100 UTF-8 source files of 64 KB each. Checked files provide AI context up to 8,500 serialized characters. Explain, Suggest fix, Write tests and Propose edit use the selected local model. Review replacements side by side. Accept updates the working copy only. Revert can undo the latest AI edit. Generated tests contain a snapshot of the active source. Inspect the code before running and regenerate tests after changing the source.
+- **Git patch** exports all modified and new working copies. Use repository-relative names and open the repository root for correct paths. Check the patch in the target repository with `git apply --check atlas-project.patch`. Renames, deletions, staging and commits are outside Studio. No changes are written back to imported folders. Download work before reloading or quitting.
+- **Run project** supports checked sibling modules such as `import helper` in Python or `require("./helper")` in JavaScript, with simple filenames and a combined 64 KB limit including the wrapper. **Preview** combines sanitized HTML and local CSS with a small QuickJS adapter for text and style updates by ID, class or tag. It does not implement a full browser DOM, network access or event loop.
+- **Run isolated** executes one snippet at a time on explicit request. Python uses a CPython 3.12 WebAssembly module without preopened host directories, with a 96 MiB linear memory limit and a fuel budget. JavaScript runs in QuickJS with 32 MiB and a two-second engine limit. A subprocess deadline of 15 seconds and output cap of 16 KiB also apply. Scripts have no host packages, browser DOM, Node APIs or interactive input. The preview uses a script-disabled sandboxed frame. Do not rely on these tools to execute hostile programs.
+- **Hands-free** starts from the Voice assistant panel in General chat with an empty queue and draft. Permit microphone access, then say “Hey ATLAS, define serendipity” without a long pause. The greeting is required by default. Optional follow-ups and explicit interruptions allow a question without it. Local Whisper transcribes speech before checking for the greeting. Accidental activation and missed phrases are possible. Playback uses a local browser voice when available. Use “Hey ATLAS, stop listening” while listening or click Stop voice. Leaving the tab ends the session.
 - **Diagnostics** samples every three seconds while open. It shows recent server job counts, local dependencies, model names, memory, disk, generation rate, prompt tokens, first visible text and elapsed processing time where available. RSS is separate from GPU or unified model allocations. Download diagnostics exports metrics without prompts, replies or file contents. Recent server metrics reset on restart.
 
 ### Reviewed feedback and local Qwen adapters

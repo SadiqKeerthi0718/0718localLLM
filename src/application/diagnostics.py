@@ -22,7 +22,8 @@ def report(server):
         except psutil.Error:
             continue
     health = server.workspace.health()
-    return dict(online=health["ollama"], models=health["models"], jobs=counts,
+    from .auto import resources
+    return dict(cpu=psutil.cpu_percent(), resources=resources(), online=health["ollama"], models=health["models"], jobs=counts,
                 python_mib=round(psutil.Process().memory_info().rss/2**20), ollama_mib=round(ollama/2**20),
                 available_gib=round(memory.available/2**30,1), total_gib=round(memory.total/2**30,1),
                 free_disk_gib=round(shutil.disk_usage(ROOT).free/2**30,1),

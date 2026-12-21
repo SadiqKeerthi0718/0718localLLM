@@ -24,13 +24,15 @@ MAX_UPLOAD = 20 * 1024 * 1024
 class Jobs:
     def __init__(self):
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="aeg-ml")
+        self.indexer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="atlas-index")
         self.quick = ThreadPoolExecutor(max_workers=2, thread_name_prefix="dictionary")
         self.slots = threading.BoundedSemaphore(4)
         self.lock = threading.Lock()
         self.items = {}
         self.streams = {}
+        self.discarded = set()
 
-    def submit(self, action, *args, quick=False, request_id=None):
+    def submit(self, action, *args, quick=False, request_id=None, indexing=False):
         job_id = request_id or uuid.uuid4().hex
         with self.lock:
             if job_id in self.items:
@@ -70,10 +72,14 @@ class Jobs:
                 current.reset(token)
                 with self.lock:
                     self.streams.pop(job_id, None)
+                    if job_id in self.discarded:
+                        self.items.pop(job_id, None)
+                        self.discarded.remove(job_id)
                 self.slots.release()
 
         try:
-            (self.quick if quick else self.pool).submit(run)
+            pool = self.indexer if indexing else self.quick if quick else self.pool
+            pool.submit(run)
         except Exception:
             self.slots.release()
             with self.lock:
@@ -90,6 +96,14 @@ class Jobs:
             if job_id in self.streams:
                 job["preview"] = self.streams[job_id].preview
             return job
+
+    def discard(self, job_id):
+        with self.lock:
+            if job_id in self.streams:
+                self.discarded.add(job_id)
+                self.streams[job_id].stop()
+            else:
+                self.items.pop(job_id, None)
 
     def cancel(self, job_id):
         with self.lock:
@@ -119,6 +133,7 @@ class AppServer(ThreadingHTTPServer):
         super().server_close()
         self.jobs.pool.shutdown(wait=True)
         self.jobs.quick.shutdown(wait=True)
+        self.jobs.indexer.shutdown(wait=True)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -237,6 +252,14 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/jobs/"):
                 job = self.server.jobs.get(path.rsplit("/", 1)[-1])
                 return self.send(200, job) if job else self.send(404, {"error": "Task not found."})
+            if path.startswith("/api/page/"):
+                parts = path.split("/")
+                if (len(parts) != 5 or len(parts[3]) != 64 or
+                        any(c not in "0123456789abcdef" for c in parts[3]) or
+                        not parts[4].isascii() or not parts[4].isdigit() or len(parts[4]) > 6):
+                    return self.send(400, {"error": "Invalid page address."})
+                image = self.server.workspace.page_image(parts[3], int(parts[4]))
+                return self.send(200, image, "image/png")
             if path.startswith("/api/pdf/"):
                 doc_id = path.rsplit("/", 1)[-1]
                 if len(doc_id) != 64 or any(c not in "0123456789abcdef" for c in doc_id):
@@ -244,6 +267,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, self.server.workspace.pdf(doc_id), "application/pdf")
             files = {
                 "/": ("index.html", "text/html; charset=utf-8"),
+                "/interface.js": ("interface.js", "application/javascript; charset=utf-8"),
+                "/interface.css": ("interface.css", "text/css; charset=utf-8"),
+                "/voice.js": ("voice.js", "application/javascript; charset=utf-8"),
+                "/vision.js": ("vision.js", "application/javascript; charset=utf-8"),
+                "/studio.js": ("studio.js", "application/javascript; charset=utf-8"),
                 "/app.js": ("app.js", "application/javascript; charset=utf-8"),
                 "/style.css": ("style.css", "text/css; charset=utf-8"),
             }
@@ -263,14 +291,14 @@ class Handler(BaseHTTPRequestHandler):
         if not self.trusted():
             return self.send(403, {"error": "Local origin required."})
         parsed = urlsplit(self.path)
-        allowed_paths = {"/api/learning", "/api/studio", "/api/preload", "/api/cancel", "/api/voice", "/api/documents", "/api/chat", "/api/delete",
+        allowed_paths = {"/api/vision", "/api/discard", "/api/learning", "/api/studio", "/api/preload", "/api/cancel", "/api/voice", "/api/documents", "/api/chat", "/api/delete",
                          "/api/tasks", "/api/artifacts", "/api/calculate",
                          "/api/connections/launch", "/api/connections/whatsapp/draft"}
         if parsed.path not in allowed_paths:
             return self.send(404, {"error": "Not found."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            limits = {"/api/studio": 300000, "/api/tasks": 120000, "/api/voice": 1440000, "/api/documents": MAX_UPLOAD, "/api/artifacts": 128 * 1024}
+            limits = {"/api/vision": 4900000, "/api/studio": 300000, "/api/tasks": 120000, "/api/voice": 1440000, "/api/documents": MAX_UPLOAD, "/api/artifacts": 128 * 1024}
             limit = limits.get(parsed.path, 32 * 1024)
             if length <= 0 or length > limit:
                 return self.send(413, {"error": "Empty request or file exceeds the size limit."})
@@ -288,7 +316,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not name.lower().endswith(".pdf") or not body.startswith(b"%PDF-") or len(name) > 200:
                     return self.send(400, {"error": "Choose a valid PDF with a filename under 200 characters."})
                 extra = (True,) if parse_qs(parsed.query).get("vision") == ["1"] else ()
-                job_id = self.server.jobs.submit(self.server.workspace.ingest, name, body, *extra)
+                job_id = self.server.jobs.submit(self.server.workspace.ingest, name, body, *extra, indexing=not extra)
             else:
                 data = json.loads(body)
                 if not isinstance(data, dict):
@@ -309,6 +337,9 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Select a model to load.")
                     job_id = self.server.jobs.submit(preload, self.server.workspace, model)
                     return self.send(202, {"job_id": job_id})
+                if parsed.path == "/api/discard":
+                    self.server.jobs.discard(str(data.get("id")))
+                    return self.send(200, {"discarded": True})
                 if parsed.path == "/api/cancel":
                     return self.send(200, {"accepted": self.server.jobs.cancel(str(data.get("id")))})
                 if parsed.path == "/api/connections/launch":
@@ -349,6 +380,14 @@ class Handler(BaseHTTPRequestHandler):
                     request_id = data.get("request_id")
                     if request_id is not None and (not isinstance(request_id, str) or uuid.UUID(request_id).hex != request_id):
                         raise ValueError("Invalid request ID.")
+                    if parsed.path == "/api/vision":
+                        from .vision import analyze, validate
+                        images = validate(data)
+                        if not isinstance(model, str) or not model or len(model) > 200:
+                            raise ValueError("Choose a vision response model.")
+                        job_id = self.server.jobs.submit(analyze, self.server.workspace, question.strip(),
+                                                         images, data["vision_mode"], model, request_id=request_id)
+                        return self.send(202, {"job_id": job_id})
                     task_type = data.get("task", "auto")
                     code_task = False
                     if parsed.path == "/api/tasks":
@@ -361,11 +400,27 @@ class Handler(BaseHTTPRequestHandler):
                         if task_type == "general":
                             from src.application.general import chat, messages
                             from .assistant_tools import add_context
-                            turns = add_context(messages(question.strip(), data.get("history", [])), data)
+                            raw_turns = messages(question.strip(), data.get("history", []))
+                            instructions = data.get("instructions", "")
+                            if not isinstance(instructions, str) or len(instructions) > 1200:
+                                raise ValueError("Limit project instructions to 1,200 characters.")
+                            if instructions.strip():
+                                raw_turns[0]["content"] += (
+                                    "\nUser preferences for this project, subject to the current request: "
+                                    + instructions.strip())
+                            turns = add_context(raw_turns, data)
+                            bank = data.get("note_bank", "")
+                            if not isinstance(bank, str) or len(bank) > 12000:
+                                raise ValueError("Invalid note bank.")
                             if not isinstance(model, str) or not model or len(model) > 200:
                                 raise ValueError("Select a local chat model.")
                             from src.application.dictionary import INDEX, requested_term, context_term
                             fast = INDEX.is_file() and bool(requested_term(question)) and not context_term(question)
+                            depth = data.get("depth", "instant")
+                            if depth not in ("instant", "thinking"):
+                                raise ValueError("Unknown response mode.")
+                            if depth == "thinking" and (model == "atlas-personal" or data.get("mode") == "compare"):
+                                raise ValueError("For Thinking, select a single Ollama model or ATLAS Auto.")
                             if model == "atlas-personal" and not fast:
                                 job_id = self.server.jobs.submit(self.server.learning.generate, turns, request_id=request_id)
                                 return self.send(202, {"job_id":job_id})
@@ -377,8 +432,14 @@ class Handler(BaseHTTPRequestHandler):
                                     raise ValueError("Invalid advanced model.")
                                 args.append(advanced)
                                 chat = compare_chat
-                            elif data.get("economy") is True:
-                                args.append(True)
+                            elif bank and not fast and not data.get("project"):
+                                from .assistant_tools import contextual_chat
+                                chat = contextual_chat
+                                args = [self.server.workspace, question.strip(), model, raw_turns,
+                                        data.get("economy") is True, depth, bank,
+                                        {k: data[k] for k in ("memory", "recap") if k in data}]
+                            elif depth == "thinking" or data.get("economy") is True:
+                                args.extend([data.get("economy") is True, depth])
                             job_id = self.server.jobs.submit(chat, *args, quick=fast, request_id=request_id)
                             return self.send(202, {"job_id": job_id})
                         if task_type == "sources":
@@ -401,6 +462,8 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Select a local model and a valid verification setting.")
                     if retrieval not in {"hybrid", "adaptive"}:
                         raise ValueError("Unknown retrieval mode.")
+                    if data.get("research") is True and task_type == "qa":
+                        retrieval, verify = "research", True
                     mode = data.get("mode", "single")
                     large = data.get("large_model")
                     if mode not in {"single", "auto", "review", "compare"}:

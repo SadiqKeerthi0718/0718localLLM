@@ -4,7 +4,7 @@ const queueKey='atlas.queue.v1';
 const uid=()=>crypto.randomUUID().replaceAll('-','');
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const queueItems=()=>JSON.parse(localStorage.getItem(queueKey)||'[]');
-const draftKey=()=> 'atlas.draft.'+(activeChat?.id||'new');
+const draftKey=()=> 'atlas.draft.'+(activeChat?.id||(state.folder?'project.'+state.folder:'new'));
 function restoreDraft(){
   $('question').value=localStorage.getItem(draftKey())||'';
   resizeQuestion();
@@ -18,25 +18,47 @@ function action(label,fn,title=label){
 async function changeQueue(fn){
   await navigator.locks.request('atlas-change',()=>{
     const items=queueItems();
+    const imageKeys=items.map(x=>x.body.imageKey).filter(Boolean);
     fn(items);
     localStorage.setItem(queueKey,JSON.stringify(items));
+    for(const key of imageKeys)if(!items.some(x=>x.body.imageKey===key))visionStore('delete',key).catch(historyError);
     drawQueue();
   });
 }
 function enqueue(body){
+  if(body.task==='general' && !body.project && !body.imageKey){
+    const depth=$('depth').value;
+    if(depth==='research'){
+      if(!body.document_ids?.length)return notice('Select a PDF for Research.');
+      if(body.model==='atlas-personal')return notice('Select an Ollama model for PDF research.');
+      Object.assign(body,{task:'qa',verify:true,retrieval:'adaptive',mode:'single',research:true});
+    }else{
+      if(depth==='thinking'&&(body.model==='atlas-personal'||body.mode==='compare'))
+        return notice('Thinking requires ATLAS Auto or a single Ollama model.');
+      body.depth=depth;
+      body.scope=localStorage.getItem('atlas.scope')||'';
+    }
+  }
   const from=draftKey();
-  const chat=activeChat||{id:uid(),title:body.question.slice(0,65),entries:[],docs:body.document_ids,task:body.task};
+  const chat=activeChat||{id:uid(),folder:state.folder||'',title:body.question.slice(0,65),entries:[],docs:body.document_ids,task:body.task};
   activeChat=chat;
-  const item={chat:chat.id,title:chat.title,body,id:uid(),quick:body.task==='dictionary'};
-  changeQueue(items=>{
+  updateProjectLabel();
+  if(chat.folder&&body.task==='general'&&!body.project&&!body.imageKey)body.instructions=projectRules(chat.folder);
+  const item={chat:chat.id,folder:chat.folder||'',title:chat.title,body,id:uid(),quick:body.task==='dictionary'};
+  return changeQueue(items=>{
     if(items.length>=20)throw Error('Queue full. Wait for an answer or cancel a request.');
     if(items.some(x=>x.chat===chat.id&&JSON.stringify(x.body)===JSON.stringify(body)))throw Error('This message is already queued.');
-    items.push(item);
+    item.priority=$('priority').value;
+    const rank=x=>({high:2,low:0}[x.priority]??1);
+    // A follow-up cannot overtake an earlier turn from its own chat.
+    const after=items.reduce((i,x,j)=>x.started||x.chat===item.chat?j+1:i,0);
+    const before=items.findIndex((x,i)=>i>=after&&rank(x)<rank(item));
+    items.splice(before<0?items.length:before,0,item);
   }).then(()=>{
     if(activeChat===chat&&$('question').value.trim()===body.question){
       $('question').value='';resizeQuestion();localStorage.removeItem(from);localStorage.removeItem(draftKey());
     }
-    notice();pump();
+    notice();pump();return true;
   }).catch(e=>{if(handsSession)stopVoice();notice(e.message);});
 }
 function timingKey(item){return 'atlas.seconds.'+item.body.task+'.'+item.body.model;}
@@ -69,7 +91,7 @@ function drawQueue(){
       wait+=seconds?Math.max(1,seconds-elapsed):Infinity;
     }
     title.className='queue-question';
-    row.append(el('span',status),title);
+    row.append(el('span',status+(item.priority==='high'?' ↑':item.priority==='low'?' ↓':'')),title);
     if(item.error){
       row.append(el('span',item.error,'queue-error'),action('Retry',async()=>{
         await changeQueue(list=>{
@@ -111,7 +133,7 @@ function drawQueue(){
 }
 async function visit(item){
   const chat=await historyStore('get',item.chat);
-  openChat(chat||{id:item.chat,title:item.title,entries:[],docs:item.body.document_ids,task:item.body.task});
+  openChat(chat||{id:item.chat,folder:item.folder||'',title:item.title,entries:[],docs:item.body.document_ids,task:item.body.task});
 }
 async function cancelItem(id){
   await changeQueue(list=>{
@@ -140,7 +162,8 @@ function showPreview(x,text){
     msg=el('article',undefined,'message');msg.id='run-'+x.id;
     msg.append(el('div',x.body.question,'question'),el('div',undefined,'answer streaming'));pane.append(msg);
   }
-  msg.lastChild.textContent=text||'Working locally…';
+  const stream=msg.lastChild;
+  stream.textContent=text||'Working locally…';
   if(follow)pane.scrollTop=pane.scrollHeight;
 }
 function subscribe(item){
@@ -159,10 +182,10 @@ function subscribe(item){
     timer=setTimeout(lost,20000);
   });
 }
-function recent(chat){
+function recent(chat,scope){
   const history=[];let size=0;
   for(const entry of [...(chat?.entries||[])].reverse()){
-    if(entry.result.task_type!=='general')continue;
+    if(entry.result.task_type!=='general'||entry.request?.projectRequired||(scope!==undefined&&(entry.request?.scope||'')!==scope))continue;
     size+=entry.question.length+entry.result.answer.length;
     if(size>5000||history.length===6)break;
     history.unshift([entry.question,entry.result.answer]);
@@ -171,10 +194,10 @@ function recent(chat){
 }
 async function deliver(item,result){
   const {question,task,document_ids}=item.body;
-  const chat=await historyStore('get',item.chat)||{id:item.chat,title:item.title,entries:[]};
+  const chat=await historyStore('get',item.chat)||{id:item.chat,folder:item.folder||'',title:item.title,entries:[]};
   if(chat.entries.some(e=>e.id===item.id))return;
-  const {project,...request}=item.body;
-  if(project)request.projectRequired=true;
+  const {project,imageKey,...request}=item.body;
+  if(project||imageKey)request.projectRequired=true;
   chat.entries.push({id:item.id,question,result,request});
   Object.assign(chat,{updated:Date.now(),docs:document_ids,task});
   if(!result.app_plan)await historyStore('put',chat);
@@ -185,7 +208,10 @@ async function deliver(item,result){
     const pane=$('conversation'),follow=pane.scrollHeight-pane.scrollTop-pane.clientHeight<120;
     renderAnswer(msg,result);messageActions(msg,chat,chat.entries.length-1);pane.append(msg);
     if(follow)pane.scrollTop=pane.scrollHeight;
-    if(!capture&&!document.hidden)speakReply(result.answer);
+    if(!capture&&!document.hidden&&(!item.body.voiceSession||item.body.voiceSession===handsSession)){
+      $('mini-text').textContent=result.answer.slice(0,600);
+      speakReply(result.answer);
+    }
   }
   await showChats();
   if(result.task_type!=='general')refreshArtifacts().catch(e=>notice(e.message));
@@ -193,11 +219,20 @@ async function deliver(item,result){
 async function execute(item){
   const known=await historyStore('get',item.chat);
   if(known?.entries.some(e=>e.id===item.id))return;
-  const body={...item.body,request_id:item.id,history:item.body.task==='general'?recent(known):[]};
-  if(body.task==='general'){
+  const body={...item.body,request_id:item.id,history:item.body.task==='general'?recent(known,item.body.scope):[]};
+  if(body.imageKey){
+    body.history=[];
+    body.images=await visionStore('get',body.imageKey);
+    if(!body.images)throw Error('Queued images unavailable. Cancel and reattach the images.');
+  }else if(body.task==='general'){
     await assetsReady;
-    if(!body.project&&localStorage.getItem('atlas.memory.on')==='true')body.memory=localStorage.getItem('atlas.notes')||'';
-    if(!body.project&&localStorage.getItem('atlas.recap')!=='false')body.recap=olderContext(known,body.question);
+    if(item.folder&&!body.project&&body.instructions===undefined)body.instructions=projectRules(item.folder);
+    if(!body.project&&localStorage.getItem('atlas.memory.on')==='true'){
+      body.memory=recallNotes(body.scope||'',body.question);
+      const bank=localStorage.getItem(noteKey(body.scope||''))||'';
+      if(bank.length>1600)body.note_bank=bank;
+    }
+    if(!body.project&&localStorage.getItem('atlas.recap')!=='false')body.recap=olderContext(known,body.question,body.scope);
     if(body.project)body.history=[];
   }
   const unsafe=!['general','dictionary'].includes(body.task);
@@ -216,7 +251,7 @@ async function execute(item){
         await jsonPost('/api/cancel',{id:item.id});notice('Generation stopped.');return;
       }
       if(submit){
-        await jsonPost('/api/tasks',body);
+        await jsonPost(body.imageKey?'/api/vision':'/api/tasks',body);
         submit=false;
         if(queueItems().find(x=>x.id===item.id)?.cancel)continue;
       }
@@ -259,7 +294,9 @@ async function worker(quick){
       if(error&&!list[i].cancel)list[i].error=error;
       else list.splice(i,1);
     });
-    if(error||item.cancel)endHands();
+    if(error||item.cancel){
+      if(handsSession){stopVoice();voiceStatus(error||'Request stopped.');}
+    }
     resumeHands();pump();
   }
 }
@@ -325,8 +362,7 @@ function messageActions(msg,chat,index){
   const entry=chat.entries[index],r=entry.result;
   if(r.app_plan)return;
   const tools=el('div',undefined,'message-tools');
-  if(r.auto_reason)tools.append(el('span','Auto · '+r.auto_reason));
-  if(r.tokens_per_second)tools.append(el('span',r.tokens_per_second+' tok/s'));
+  decorateMessage(msg,tools,chat,entry);
   async function branch(mode){
     if(state.busy)return;
     const next={...chat,id:uid(),updated:Date.now(),pinned:false,archived:false,
@@ -358,7 +394,7 @@ function messageActions(msg,chat,index){
   }
 
   if(r.task_type==='general'&&!['English dictionary','Local calculator','Offline availability check'].includes(r.model_name)){
-    tools.append(el('span','Model answer · not independently verified'));
+
     tools.append(action('Find PDF evidence',()=>{
       if(!state.selected.size){
         $('task').value='sources';sync();panel('library');notice('Select PDFs and click Find PDF evidence again.');return;
@@ -368,7 +404,10 @@ function messageActions(msg,chat,index){
   }
   if(r.answer)tools.append(action('Teach',()=>teach(entry)));
   tools.append(action('Remember',()=>openMemory(entry.question)));
-  msg.append(tools);
+  const more=el('details',undefined,'reply-more'),summary=el('summary','More');
+  more.append(summary);
+  for(const b of [...tools.children])if(['Teach','Remember','Find PDF evidence','Branch','👍','👎'].includes(b.textContent))more.append(b);
+  tools.append(more);msg.append(tools);
 }
 const pane=$('conversation');
 pane.addEventListener('scroll',()=>{$('bottom').hidden=pane.scrollHeight-pane.scrollTop-pane.clientHeight<200;});
@@ -389,12 +428,14 @@ $('find-text').oninput=()=>{matchIndex=0;findMessage();};
 $('close-find').onclick=()=>{$('find-bar').hidden=true;$('find-text').value='';findMessage();};
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape')$('close-find').click();
+  if(document.querySelector('dialog[open]'))return;
   if((e.metaKey||e.ctrlKey)&&e.key==='f'){e.preventDefault();$('find-chat').click();}
   if((e.metaKey||e.ctrlKey)&&e.shiftKey&&e.key.toLowerCase()==='o'){e.preventDefault();$('clear').click();}
 });
 function theme(name){
   document.documentElement.dataset.theme=name;
   $('theme').textContent=name[0].toUpperCase()+name.slice(1);
+  $('theme').setAttribute('aria-label','Change theme · '+name);
   $('theme').title='Change theme';
 }
 theme(localStorage.getItem('atlas.theme')||'dark');
@@ -410,9 +451,10 @@ Promise.all([initialRefresh,assetsReady]).then(async()=>{
   pump();
 }).catch(e=>notice(e.message));
 
-const preferences=['compact','reduce','accent','font-size','economy'];
+const preferences=['typeface','compact','reduce','accent','font-size','economy','priority'];
 function applySettings(){
   const root=document.documentElement;
+  root.style.setProperty('--reading-font',$('typeface').value);
   root.style.setProperty('--accent',$('accent').value);
   root.style.setProperty('--chat-size',$('font-size').value+'px');
   for(const id of ['compact','reduce'])root.classList.toggle(id,$(id).checked);

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import threading
+from functools import wraps
 import hashlib
 import io
 import json
@@ -22,8 +24,20 @@ class AppError(Exception):
     """An actionable error safe to display to the local user."""
 
 
+def corpus_operation(method):
+    """Serialize embedding, retrieval and mutations while chat continues independently."""
+    @wraps(method)
+    def locked(self, *args, **kwargs):
+        with self._corpus_lock:
+            if current.get():
+                current.get().check()
+            return method(self, *args, **kwargs)
+    return locked
+
+
 class Workspace:
     def __init__(self, state: Path):
+        self._corpus_lock = threading.RLock()
         self.state = state.resolve()
         self.state.mkdir(parents=True, exist_ok=True)
         self.db = self.state / "workspace.sqlite3"
@@ -38,6 +52,7 @@ class Workspace:
         from src.application.connections import AppConnections
 
         self.connections = AppConnections()
+        self.chat_rates = {}
         self.embedder = None
         self.verifier = None
         self.reranker = None
@@ -85,6 +100,7 @@ class Workspace:
             self.embedder = BGEEmbedder()
         return self.embedder
 
+    @corpus_operation
     def ingest(self, name: str, content: bytes, vision=False):
         import numpy as np
         from src.ingestion.pdf_loader import PDFLoader
@@ -128,6 +144,7 @@ class Workspace:
                 raise
             raise AppError("PDF indexing failed. Check the PDF and cached embedding model. " + str(exc)[:160]) from exc
 
+    @corpus_operation
     def delete(self, doc_id):
         with self.connect() as conn:
             cursor = conn.execute("DELETE FROM documents WHERE id=?", (doc_id,))
@@ -136,6 +153,21 @@ class Workspace:
         self._index_cache = None
         (self.state / (doc_id + ".pdf")).unlink(missing_ok=True)
         return {"deleted": doc_id}
+
+    @corpus_operation
+    def page_image(self, doc_id, number):
+        """Rasterize just the requested indexed page for the split reader."""
+        import pymupdf
+        raw = self.pdf(doc_id)
+        try:
+            with pymupdf.open(stream=raw, filetype="pdf") as doc:
+                if not 1 <= number <= len(doc):
+                    raise AppError("Page outside this document.")
+                page = doc[number - 1]
+                scale = min(3.0, 2000 / max(1, page.rect.width, page.rect.height))
+                return page.get_pixmap(matrix=pymupdf.Matrix(scale, scale)).tobytes("png")
+        except (RuntimeError, ValueError) as exc:
+            raise AppError("Unable to display this PDF page.") from exc
 
     def pdf(self, doc_id):
         if not any(d["id"] == doc_id for d in self.documents()):
@@ -235,6 +267,7 @@ class Workspace:
         hybrid.coverage_entries = [HybridSearchResult(i, 0., m["text"], m) for i, m in zip(ids, metadata)]
         return hybrid, len(chunks)
 
+    @corpus_operation
     def _retrieve(self, question, document_ids, retrieval, task="qa"):
         from src.retrieval.router import AdaptiveRetrievalRouter
         from src.retrieval.reranker import CrossEncoderReranker
@@ -253,7 +286,7 @@ class Workspace:
                 self._index_cache = (key, hybrid, count)
         setup_seconds = time.perf_counter() - start
         routed = None
-        if retrieval == "adaptive":
+        if retrieval in {"adaptive", "research"}:
             if self.reranker is None:
                 self.reranker = CrossEncoderReranker()
             router = AdaptiveRetrievalRouter(
@@ -271,6 +304,16 @@ class Workspace:
                 router.reranker = None
                 routed = router.route_and_retrieve(question)
             evidence = routed.results
+            if retrieval == "research":
+                # Check adaptive hits against a separate hybrid search, keeping citation order stable.
+                extra = hybrid.retrieve(question, final_top_k=5)
+                evidence = list(evidence)
+                seen = {item.text for item in evidence}
+                for item in extra:
+                    if item.text not in seen and len(evidence) < 8:
+                        evidence.append(item)
+                        seen.add(item.text)
+                routed = replace(routed, results=evidence)
         else:
             evidence = hybrid.retrieve(question, final_top_k=5)
         if task in {"summary", "quiz", "questions", "compare"}:

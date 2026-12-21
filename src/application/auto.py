@@ -60,3 +60,54 @@ def preload(workspace, model):
     except (OSError, ValueError) as exc:
         raise AppError("Could not preload the selected model.") from exc
     return {"model": model}
+
+
+def resources():
+    import psutil
+    memory = psutil.virtual_memory()
+    try:
+        battery = psutil.sensors_battery()
+    except (AttributeError, OSError, NotImplementedError):
+        battery = None
+    return dict(thermal=thermal_pressure(), low_ram=memory.available < 2 * 1024**3,
+                low_battery=bool(battery and not battery.power_plugged and battery.percent <= 25))
+
+
+def plan(question, models, economy, depth, stats):
+    """Only consider installed text models. Never override a manual selection."""
+    compact = [m for m in (INSTRUCT_MODEL, SMALL) if m in models]
+    if compact and (economy or any(stats.values())):
+        if stats.get('thermal'):
+            return compact[0], 'Thermal throttling'
+        return compact[0], ('Limited available memory' if stats['low_ram'] else 'Power saving')
+    if depth == 'thinking' and LARGE in models:
+        return LARGE, 'Detailed review'
+    if re.search(r'\b(grammar|proofread|spelling|rewrite|punctuation)\b', question, re.I) and INSTRUCT_MODEL in models:
+        return INSTRUCT_MODEL, 'Language editing'
+    if re.search(r'\b(integrate|differentiate|calculus|theorem|matrix|recursion|compiler)\b', question, re.I) and LARGE in models:
+        return LARGE, 'Advanced reasoning'
+    return choose(question, 'general', models)
+
+
+def thermal_pressure():
+    """Use macOS throttling signals if available, without waking a shell."""
+    import subprocess
+    import sys
+    if sys.platform != "darwin":
+        return False
+    try:
+        report = subprocess.run(["/usr/bin/pmset", "-g", "therm"], capture_output=True,
+                                text=True, timeout=.35).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any(int(n) < 100 for n in re.findall(r"CPU_Speed_Limit\s*=\s*(\d+)", report))
+
+
+def fastest_compact(models, samples):
+    """Compare measured throughput only after three useful samples per candidate."""
+    from statistics import median
+    if not all(m in models and len(samples.get(m, ())) >= 3 for m in (INSTRUCT_MODEL, SMALL)):
+        return None
+    if median(samples[SMALL]) > 1.15 * median(samples[INSTRUCT_MODEL]):
+        return SMALL
+    return INSTRUCT_MODEL

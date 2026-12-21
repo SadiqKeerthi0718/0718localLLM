@@ -41,7 +41,7 @@ def messages(question, history):
     return [dict(role="system", content=system), *previous, dict(role="user", content=question)]
 
 
-def chat(workspace, question, model, turns, economy=False):
+def chat(workspace, question, model, turns, economy=False, depth="instant"):
     from .dictionary import INDEX, context_term, lookup, requested_term, result
     from .assistant_tools import direct_answer
     direct = direct_answer(question)
@@ -60,16 +60,55 @@ def chat(workspace, question, model, turns, economy=False):
                         "Answer in one or two sentences. Omit pronunciation, sense numbers and citations. ATLAS adds attribution.\n" + reference[:6000])
             turns = [dict(role="system", content=turns[0]["content"] + "\n" + guidance), *turns[1:]]
     models = workspace.health()["models"]
+    from .auto import plan, resources, fastest_compact, SMALL, INSTRUCT_MODEL, LARGE
+    from .live import current
+    stats = resources()
+    automatic = model == "atlas-auto"
     reason = None
-    if model == "atlas-auto":
-        from .auto import choose
-        from .service import INSTRUCT_MODEL
-        if economy and INSTRUCT_MODEL in models:
-            model, reason = INSTRUCT_MODEL, "Power saving"
-        else:
-            model, reason = choose(question, "general", models)
+    if automatic:
+        model, reason = plan(question, models, economy, depth, stats)
+        if reason == "Quick conversation":
+            faster = fastest_compact(models, getattr(workspace, "chat_rates", {}))
+            if faster:
+                model, reason = faster, "Measured 4B speed"
     if model not in models:
         raise AppError("Refresh and select an installed chat model.")
+    conserve = economy or any(stats.values())
+    try:
+        response = generate(workspace, model, turns, conserve, reason, question, depth)
+    except AppError:
+        if current.get():
+            current.get().check()
+        alternatives = [INSTRUCT_MODEL, SMALL] + ([] if conserve else [LARGE])
+        backup = next((m for m in alternatives if m in models and m != model), None)
+        if not automatic or not backup:
+            raise
+        reason = f"Fallback after {model} failed"
+        model = backup
+        response = generate(workspace, model, turns, conserve, reason, question, depth)
+    if depth == "thinking":
+        review = [*turns, dict(role="assistant", content=response["answer"]),
+                  dict(role="user", content="Review the draft against my last request and supplied context. "
+                       "Correct arithmetic, contradictions, unsupported claims and irrelevant detail. "
+                       "Ask a brief clarification if needed. Return only the final answer in the requested format.")]
+        try:
+            if response["is_truncated"] or sum(len(t["content"].encode()) for t in review) > 14000:
+                response["review"] = "Review skipped · context limit"
+            else:
+                revised = generate(workspace, model, review, conserve, reason, question, depth)
+                if revised["is_truncated"]:
+                    raise AppError("Incomplete review")
+                response = dict(revised, review="Second pass · same model")
+        except AppError:
+            if current.get():
+                current.get().check()
+            response["review"] = "Review unavailable · showing draft"
+    if reference:
+        response["answer"] += "\n\n" + reference.rsplit("\n\n", 1)[-1]
+    return response
+
+
+def generate(workspace, model, turns, economy, reason, question, depth):
     from .live import current
     live = current.get()
     if live:
@@ -78,26 +117,29 @@ def chat(workspace, question, model, turns, economy=False):
     window = 4096 if size < 1700 else (8192 if size < 6800 else 16384)
     limit = 512 if reason == "Quick conversation" and re.search(
         r"\b(briefly|one sentence|short answer|yes or no)\b", question, re.I) else 2048
-    body = dict(model=model, messages=turns, stream=bool(live), keep_alive="1m" if economy else "5m",
+    body = dict(model=model, messages=turns, stream=bool(live), keep_alive="30s" if economy else "5m",
                 options=dict(temperature=.2, num_ctx=window, num_predict=limit))
     if model.startswith("qwen3") and "instruct" not in model:
-        body["think"] = model == "qwen3:4b"
+        body["think"] = depth == "thinking" or (model == "qwen3:4b" and not economy)
     request = urllib.request.Request(workspace.base_url + "/api/chat", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=180) as response:
             result = live.read(response, chat=True) if live else json.load(response)
-        answer = result["message"]["content"].strip()
+        answer = result["message"]["content"]
+        if not isinstance(answer, str):
+            raise ValueError("Invalid reply")
+        answer = answer.strip()
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise AppError("Local chat failed. Check Ollama or try another installed model.") from exc
     from src.generation.generator import _strip_inline_think_markup
     answer, _, unclosed = _strip_inline_think_markup(answer, False)
     if unclosed or not answer:
         raise AppError("The model returned no answer. Try the Instruct model.")
-    if reference:
-        answer += "\n\n" + reference.rsplit("\n\n", 1)[-1]
     elapsed = result.get("eval_duration") or 0
     speed = round(result.get("eval_count", 0) * 1e9 / elapsed, 1) if elapsed else None
+    if speed and result.get("eval_count", 0) >= 24 and depth == "instant" and hasattr(workspace, "chat_rates"):
+        workspace.chat_rates[model] = (workspace.chat_rates.get(model, []) + [speed])[-12:]
     return dict(answer=answer, task_type="general", model_name=model, auto_reason=reason,
                 tokens_per_second=speed, context_window=window, prompt_tokens=result.get("prompt_eval_count"), is_truncated=result.get("done_reason") == "length")
 

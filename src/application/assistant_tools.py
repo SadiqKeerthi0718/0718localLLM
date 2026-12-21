@@ -67,3 +67,34 @@ def direct_answer(question):
     if re.search(r"\b(today.s (?:weather|news|price)|current (?:weather|stock price|exchange rate)|live score|latest news)\b",question,re.I):
         return dict(answer="I cannot check live information offline. Share a current source for me to review.",
                     model_name="Offline availability check",task_type="general")
+
+
+def semantic_notes(workspace, question, bank, fallback):
+    """Rank a large, opted-in note bank locally. Never download an encoder here."""
+    if not bank:
+        return fallback
+    lines = [s.strip() for s in bank.splitlines() if s.strip()]
+    pinned = [s for s in lines if s.startswith("*")]
+    candidates = [s for s in lines if not s.startswith("*")][:96]
+    if not candidates:
+        return fallback
+    try:
+        with workspace._corpus_lock:
+            if workspace.embedder is None:
+                from huggingface_hub import snapshot_download
+                from src.retrieval.embeddings import BGEEmbedder
+                path = snapshot_download("BAAI/bge-small-en-v1.5", local_files_only=True)
+                workspace.embedder = BGEEmbedder(model_name=path)
+            vectors = workspace.embedder.embed_batch([question[:500], *[s[:500] for s in candidates]])
+            scores = vectors[1:] @ vectors[0]
+        ranked = sorted(zip(scores, candidates), key=lambda x: -x[0])
+        matched = [s for score, s in ranked[:5] if score >= .5]
+        return "\n".join(dict.fromkeys([*pinned, *fallback.splitlines(), *matched]))[:1600]
+    except (ImportError, OSError, RuntimeError, ValueError):
+        return fallback
+
+
+def contextual_chat(workspace, question, model, turns, economy, depth, bank, context):
+    from .general import chat
+    context["memory"] = semantic_notes(workspace, question, bank, context.get("memory", ""))
+    return chat(workspace, question, model, add_context(turns, context), economy, depth)

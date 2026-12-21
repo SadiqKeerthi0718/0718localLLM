@@ -78,9 +78,13 @@ def handle(data):
         name = data.get("name", "")
         if op == "patch":
             if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_ ./-]{0,239}", name)
-                    or any(part in ("", ".", "..", ".git") for part in name.split("/"))):
+                    or any(part.casefold() in ("", ".", "..", ".git") or part.endswith((" ", ".")) for part in name.split("/"))):
                 raise ValueError("Use a simple repository-relative file name.")
             before, after = "a/" + name, "b/" + name
+            if data.get("new") is True:
+                if original:
+                    raise ValueError("A new file requires an empty baseline.")
+                before = "/dev/null"
         else:
             before, after = "original", "edited"
         if max(original.count("\n"), source.count("\n")) > 4000:
@@ -88,6 +92,8 @@ def handle(data):
         lines = difflib.unified_diff(original.splitlines(True), source.splitlines(True),
                                      fromfile=before, tofile=after)
         output = "".join(line if line.endswith("\n") else line+"\n\\ No newline at end of file\n" for line in lines)
+        if op == "patch" and before == "/dev/null":
+            output = f"diff --git a/{name} b/{name}\nnew file mode 100644\n" + output
         return {"output": output, "ok": True}
     language = data.get("language")
     if language not in ("python", "javascript") or op not in ("check", "run"):
@@ -95,7 +101,7 @@ def handle(data):
     if not GATE.acquire(False):
         raise ValueError("Another snippet is running.")
     try:
-        result = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve())],
+        result = subprocess.run([sys.executable, "-I", "-B", str(Path(__file__).resolve())],
                                 input=json.dumps(data), capture_output=True, timeout=15, text=True)
         if result.returncode:
             raise ValueError("Runner unavailable. Check local runtime installation.")

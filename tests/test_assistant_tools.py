@@ -78,3 +78,33 @@ def test_wasm_execution_limits():
     assert studio.handle(data)["output"].strip() == "42"
     assert not studio.handle(dict(data,source="open('/etc/hosts').read()"))["ok"]
     assert not studio.handle(dict(data,source="while True: pass"))["ok"]
+
+
+@pytest.mark.skipif(not __import__("shutil").which("git"), reason="Git not installed")
+def test_studio_project_patch(tmp_path):
+    import subprocess
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / "example.py").write_text("old")
+    patch = studio.handle(dict(operation="patch", source="new", original="old", name="example.py"))["output"]
+    patch += studio.handle(dict(operation="patch", name="tests/new.py", source="print(7)\n",
+                                original="", new=True))["output"]
+    (tmp_path / "changes.patch").write_text(patch)
+    git("apply", "--check", "changes.patch")
+    git("apply", "changes.patch")
+    assert (tmp_path / "example.py").read_text() == "new"
+    assert (tmp_path / "tests/new.py").read_text() == "print(7)\n"
+
+
+@pytest.mark.parametrize("name", ["folder/.GIT/config", "folder/../other", "dir./name.py"])
+def test_studio_reject_unsafe_paths(name):
+    with pytest.raises(ValueError):
+        studio.handle(dict(operation="patch", name=name, source="hello", original="", new=True))
+
+
+def test_studio_reject_new_with_baseline():
+    with pytest.raises(ValueError):
+        studio.handle(dict(operation="patch", name="test.py", source="hello", original="old", new=True))
