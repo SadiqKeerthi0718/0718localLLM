@@ -16,6 +16,11 @@ APPS = {
                  "Prepare a message; you press Send in WhatsApp."),
     "safari": ("Safari", "com.apple.Safari", ("Safari.app",), "Launch and open a URL you enter."),
     "chrome": ("Google Chrome", "com.google.Chrome", ("Google Chrome.app",), "Launch and open a URL you enter."),
+    "calendar": ("Calendar", "com.apple.iCal", ("Calendar.app",), "Launch Calendar; events require explicit approval."),
+    "reminders": ("Reminders", "com.apple.reminders", ("Reminders.app",), "Launch Reminders; new items require explicit approval."),
+    "notes": ("Notes", "com.apple.Notes", ("Notes.app",), "Launch only."),
+    "finder": ("Finder", "com.apple.finder", ("Finder.app",), "Launch Finder."),
+    "textedit": ("TextEdit", "com.apple.TextEdit", ("TextEdit.app",), "Launch only."),
     "calculator": ("Calculator", "com.apple.calculator", ("Calculator.app",), "Launch only; no calculator UI control."),
     "claude": ("Claude", "com.anthropic.claudefordesktop", ("Claude.app",),
                "Launch only; chats and API are not connected."),
@@ -59,7 +64,7 @@ def whatsapp_draft(phone, message):
 class AppConnections:
     def __init__(self, locations=None, platform=None, runner=None):
         self.locations = locations if locations is not None else (
-            Path("/Applications"), Path("/System/Applications"), Path.home() / "Applications")
+            Path("/Applications"), Path("/System/Applications"), Path("/System/Library/CoreServices"), Path.home() / "Applications")
         self.platform = sys.platform if platform is None else platform
         self.runner = subprocess.run if runner is None else runner
 
@@ -94,7 +99,7 @@ class AppConnections:
     def plan(self, request):
         match = re.fullmatch(
             r"(?:please\s+)?(?:open|launch)\s+"
-            r"(WhatsApp|Safari|Google Chrome|Chrome|Calculator|Claude|ChatGPT|Antigravity(?: IDE)?)"
+            r"(WhatsApp|Safari|Google Chrome|Chrome|Calculator|Claude|ChatGPT|Calendar|Reminders|Notes|Finder|TextEdit|Antigravity(?: IDE)?)"
             r"(?:\s+(https?://\S+))?", request.strip(), re.I)
         if not match:
             raise ConnectionError("Use 'Open Safari', 'Open Chrome https://example.com', or another listed app. "

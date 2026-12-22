@@ -5,12 +5,13 @@
 <key>CFBundleName</key><string>ATLAS</string>
 <key>CFBundleDisplayName</key><string>ATLAS</string>
 <key>CFBundleExecutable</key><string>ATLAS</string>
-<key>CFBundleVersion</key><string>10</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>11</string>
+<key>CFBundleShortVersionString</key><string>1.1</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Atlas.icns</string>
 <key>LSMinimumSystemVersion</key><string>27.0</string>
 <key>NSMicrophoneUsageDescription</key><string>ATLAS uses the microphone for local dictation and hands-free questions when you start listening.</string>
+<key>NSAppleEventsUsageDescription</key><string>ATLAS requests macOS Automation only when you approve a Calendar or Reminders action.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>

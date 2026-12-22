@@ -5,7 +5,7 @@
 <script src="/vendor/highlight.min.js" defer></script>
 <script src="/vendor/katex.min.js" defer></script>
 <script src="/vendor/auto-render.min.js" defer></script>
-<script src="/app.js" defer></script><script src="/voice.js" defer></script><script src="/workspace.js" defer></script><script src="/tools.js" defer></script><script src="/vision.js" defer></script><script src="/studio.js" defer></script><script src="/learning.js" defer></script><link rel="stylesheet" href="/interface.css"><script src="/interface.js" defer></script></head>
+<script src="/app.js" defer></script><script src="/privacy.js" defer></script><script src="/voice.js" defer></script><script src="/memory.js" defer></script><script src="/workspace.js" defer></script><script src="/tools.js" defer></script><script src="/vision.js" defer></script><script src="/studio.js" defer></script><script src="/learning.js" defer></script><script src="/computer.js" defer></script><link rel="stylesheet" href="/interface.css"><script src="/interface.js" defer></script><script src="/workbench.js" defer></script></head>
 <body><a class="skip-link" href="#question">Skip to question</a><div id="voice-mini" hidden>
 <div class="voice-row"><strong>ATLAS · Voice</strong><button id="voice-expand">Return to chat ↗</button></div>
 <div class="voice-row"><i id="voice-orb"></i><span id="mini-status" role="status">Microphone off</span></div>
@@ -18,9 +18,9 @@
 <button id="projects">Projects</button><button id="saved-answers">Saved replies</button>
 <details id="library"><summary>Documents <span id="doc-count">0</span></summary><section><label class="upload" for="file"><span class="upload-icon">＋</span><strong>Add a PDF</strong><span>PDF · local OCR · up to 20 MB</span><input id="file" type="file" accept="application/pdf,.pdf"></label><label class="toggle"><input type="checkbox" id="vision"> Describe images on up to 6 pages</label>
 <div id="documents" class="documents"><p class="muted small">No documents yet.</p></div><p id="upload-status" class="small" role="status" aria-live="polite"></p></section></details>
-<button id="open-studio">Code Studio</button><button id="open-tools">Memory · Diagnostics</button>
+<button id="open-studio">Code Studio</button><button id="open-tools">Memory · Diagnostics</button><button id="open-computer">Computer assistant</button><button id="open-privacy">Privacy &amp; recovery</button>
 <details id="extras"><summary>More tools</summary>
-<details id="research"><summary>Research settings</summary><section class="settings"><label for="task">Task</label><select id="task"><option value="general">General chat</option><option value="dictionary">Dictionary</option><option value="auto">Detect study task</option><option value="sources">Source excerpts</option><option value="qa">Document Q&amp;A</option><option value="exam">Exam answer</option><option value="summary">Revision notes</option><option value="quiz">Practice quiz</option><option value="questions">Question selection</option><option value="compare">Document comparison</option><option value="app">App handoff · open a supported app</option><option value="edit">Revise selected saved file</option><option value="code">Code drafting · no documents required</option></select><p id="task-hint" class="muted small"></p><label for="mode">Model workflow</label><select id="mode"><option value="single">Single model</option><option value="auto">Automatic · 4B / 8B routing</option><option value="review">Draft and review</option><option value="compare">Compare answers</option></select>
+<details id="research"><summary>Research settings</summary><section class="settings"><label for="task">Task</label><select id="task"><option value="general">General chat</option><option value="dictionary">Dictionary</option><option value="math">Math · offline</option><option value="web">Web research · online</option><option value="auto">Detect study task</option><option value="sources">Source excerpts</option><option value="qa">Document Q&amp;A</option><option value="exam">Exam answer</option><option value="summary">Revision notes</option><option value="quiz">Practice quiz</option><option value="questions">Question selection</option><option value="compare">Document comparison</option><option value="app">App handoff · open a supported app</option><option value="edit">Revise selected saved file</option><option value="code">Code drafting · no documents required</option></select><p id="task-hint" class="muted small"></p><label for="mode">Model workflow</label><select id="mode"><option value="single">Single model</option><option value="auto">Automatic · 4B / 8B routing</option><option value="review">Draft and review</option><option value="compare">Compare answers</option></select>
 <label for="large-model">Advanced model · choose an installed 8B</label><select id="large-model"><option value="">No advanced model selected</option></select><p class="muted small">Calls run sequentially. Automatic routing uses question complexity cues, not a trained classifier.</p>
 <label for="retrieval">Retrieval</label><select id="retrieval"><option value="hybrid">Hybrid · dense + keyword</option><option value="adaptive">Adaptive · resource-aware</option></select>
 <label class="toggle"><input type="checkbox" id="verify" checked><span>Check claims against evidence</span></label><p class="muted small">Claim checks are model judgments, not a guarantee of correctness.</p></section></details>
@@ -31,6 +31,7 @@
 <div id="chat-filters" hidden><input id="chat-search" placeholder="Search chats" aria-label="Search chats"><select id="chat-filter" aria-label="Filter chats"><option value="">All chats</option></select></div><div id="chats"></div><details id="saved-files"><summary>Saved outputs</summary><div class="recent-head">Recent outputs<button id="search-toggle" aria-label="Search recent outputs"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div>
 <input id="filter" hidden placeholder="Search outputs" aria-label="Search outputs"><div id="recent"></div></details><details class="readiness-panel" id="readiness-panel"><summary><span id="readiness-title">Checking system readiness…</span></summary><p id="readiness-text" role="status" class="small muted"></p></details><footer><span id="health-dot" class="dot"></span><span id="health">Connecting to Ollama</span><button id="refresh" class="text-button" aria-label="Refresh connection">↻</button></footer></aside>
 <button id="shade" aria-label="Dismiss sidebar"></button><main><header><button id="side" aria-label="Toggle sidebar"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="M9 4v16"/></svg></button><button id="options">Study tools ⌄</button><button id="project-label" hidden></button><button id="find-chat" aria-label="Search conversation">Search</button><button id="temporary" title="Temporary chat" aria-label="Temporary chat">Temporary chat</button><button id="theme">Theme</button><button id="preferences" aria-label="Settings">⚙</button></header>
+<div id="workbench-bar"><div id="chat-tabs" role="tablist" aria-label="Open conversations"></div><button id="new-tab" aria-label="New conversation tab" title="New conversation tab">+</button><button id="split-chat" title="Compare a saved conversation">Split</button><button id="preview-last" title="Preview latest response">Preview</button></div>
 <div id="find-bar" hidden><input id="find-text" type="search" placeholder="Find in this conversation" aria-label="Find in this conversation"><button id="next-match">Next</button><button id="close-find">Close</button></div><div id="notice" class="notice" hidden role="alert"></div>
 <div id="conversation" class="conversation" aria-live="polite"><div id="welcome"><svg class="atlas-mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M4 33 18 6q2-4 4 0l14 27H4Z"/><path d="M11 33 21 15l9 18M5 31l13-8 15 7"/></svg><h1>Ready when you are.</h1></div></div>
 <details id="output-editor" class="output-editor"><summary>File editor and calculation tool</summary><div class="editor-content"><label for="output-title">File title</label><input id="output-title" maxlength="160" placeholder="My revision notes"><label for="output-text">File content or calculation code</label><textarea id="output-text" rows="10" maxlength="120000" placeholder="Edit notes, code, or a calculation such as print(12 * 8)"></textarea><label for="output-revision">Revision</label><select id="output-revision"><option value="">New file</option></select><div class="editor-actions"><button type="button" id="save-output">Save revision</button><button type="button" id="new-output">New file</button><button type="button" id="run-calculation">Run calculation</button></div><p class="muted small">Run calculation supports numbers, assignments and print only. Imports, loops, general Python, shell execution and internal desktop control are unavailable. Supported apps can be opened from App connections.</p><pre id="tool-output" role="status" aria-live="polite"></pre></div></details>
@@ -45,8 +46,9 @@
 <div class="response-controls">
 <button id="attach-image" aria-label="Attach image" type="button" title="Attach, paste or drop up to three images">Image</button>
 <input id="vision-files" type="file" multiple hidden accept="image/jpeg,image/png,image/webp">
-<select id="depth" aria-label="Response mode" title="Thinking reviews a draft. Research checks selected PDFs.">
-<option value="instant">Instant</option><option value="thinking">Thinking</option><option value="research">Research · PDFs</option></select>
+<select id="depth" aria-label="Response mode" title="Thinking reviews a draft, with a second model in Auto when resources permit. Research checks selected PDFs.">
+<option value="instant">Instant</option><option value="thinking">Thinking</option><option value="agents">Agents · Advanced reasoning</option><option value="research">Research · PDFs</option><option value="web">Web research · online</option></select>
+<select id="agent-role" aria-label="Select specialist agent" hidden><option value="auto">Auto agent</option><option value="math">Mathematics</option><option value="coding">Coding</option><option value="document">Document analysis</option><option value="research">Research</option><option value="planning">Planning</option><option value="verification">Verification</option></select>
 <select id="priority" aria-label="Queue priority"><option value="normal">Normal priority</option><option value="high">High priority</option><option value="low">Background</option></select>
 </div>
 <div id="queue" hidden aria-label="Request queue"></div><form id="ask-form">
@@ -73,6 +75,12 @@
 <label>Pitch <input type="range" id="speech-pitch" min="0.6" max="1.5" step="0.1" value="1"></label></div>
 <p>Audio goes to local Whisper. Hands-free runs while this window is visible. Hiding it or closing this panel stops listening. Wake recognition can make mistakes.</p>
 </details><div id="suggestions"><button data-task="summary">▤　Summarize my notes</button><button data-task="quiz">◎　Make a practice quiz</button><button data-task="compare">⇄　Compare documents</button></div></div></main>
+<section id="workbench-pane" hidden aria-label="Workspace preview">
+<div class="workbench-head"><strong id="workbench-title"></strong><button id="workbench-source" hidden>Source</button><button id="workbench-copy" hidden>Copy</button><button id="workbench-download" hidden>Save</button><button id="workbench-studio" hidden>Studio</button><button id="workbench-close" aria-label="Close workspace preview">×</button></div>
+<div id="workbench-content"></div>
+<iframe id="workbench-frame" hidden sandbox title="Isolated artifact preview"></iframe>
+</section>
+<dialog id="split-picker"><h2>Split conversation</h2><div id="split-list"></div><button id="split-cancel">Cancel</button></dialog>
 <section id="reader" hidden aria-label="PDF reader">
 <div class="reader-top"><strong id="reader-title"></strong><button id="close-reader" aria-label="Close reader">×</button></div>
 <div class="reader-top"><button id="prev-page" aria-label="Previous page">‹</button><input id="page-number" type="number" min="1" aria-label="PDF page"><span id="page-total"></span><button id="next-page" aria-label="Next page">›</button>
@@ -94,11 +102,55 @@
 <label>Accent<select id="accent"><option value="#3975da">Blue</option><option value="#087f65">Green</option><option value="#8055cc">Violet</option></select></label>
 <label><input id="compact" type="checkbox"> Compact layout</label>
 <label><input id="reduce" type="checkbox"> Reduce motion</label>
-<label><input id="economy" type="checkbox"> Prefer 4B CV in Auto chat to save power</label>
+<label><input id="offline-only" type="checkbox"> Offline-only mode (disable public web research)</label><label><input id="economy" type="checkbox"> Prefer 4B CV in Auto chat to save power</label>
 <button type="button" id="preload">Load selected model</button><span id="preload-status" role="status"></span>
+<h3>Workspace shortcuts</h3><p class="small">Use Command or Control + Shift and the chosen key.</p>
+<label>New tab<select id="tab-key"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+<label>Split conversation<select id="split-key"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+<label>Preview latest reply<select id="artifact-key"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label>
 <p id="storage-info"></p><p>⌘ / Ctrl + K for commands · ⌘ / Ctrl + F to find messages · ⌘ / Ctrl + Shift + O for a new chat</p>
-<button>Done</button></form></dialog><dialog id="tools">
-<div class="tool-nav"><button data-tool="memory">Memory</button><button data-tool="studio">Code Studio</button><button data-tool="monitor">Diagnostics</button><button data-tool="learning">Learning</button><button id="close-tools" aria-label="Close tools">×</button></div>
+<button>Done</button></form></dialog><dialog id="vault-unlock" aria-labelledby="vault-unlock-title"><form id="vault-unlock-form"><h2 id="vault-unlock-title">ATLAS is locked</h2><p>Unlock your encrypted conversation vault with its passphrase.</p><label>Passphrase<input id="vault-unlock-password" type="password" autocomplete="current-password" required></label><button id="vault-unlock-button" type="submit">Unlock</button><p id="vault-unlock-status" role="alert"></p></form></dialog>
+<dialog id="tools">
+<div class="tool-nav"><button data-tool="memory">Memory</button><button data-tool="studio">Code Studio</button><button data-tool="monitor">Diagnostics</button><button data-tool="learning">Learning</button><button data-tool="computer">Computer</button><button data-tool="privacy">Privacy</button><button id="close-tools" aria-label="Close tools">×</button></div>
+<section id="privacy" hidden>
+<h2>Privacy and recovery</h2>
+<h3>Encrypted conversation vault</h3><p class="muted">Encrypt chats, queued requests, drafts, memory notes and project instructions in this browser. Your passphrase is required after locking. Indexed PDFs, saved server outputs and reviewed training data are stored separately.</p>
+<p id="vault-status" role="status"></p>
+<div id="vault-setup"><label>Vault passphrase<input id="vault-password" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters"></label>
+<label>Confirm passphrase<input id="vault-confirm" type="password" autocomplete="new-password"></label>
+<button id="vault-enable">Enable encryption</button>
+<label class="pick">Restore encrypted backup into empty profile<input id="vault-import" type="file" accept=".json,application/json" hidden></label><button id="vault-restore" disabled>Restore selected backup</button></div>
+<div id="vault-enabled" hidden><button id="vault-lock">Lock workspace</button><button id="vault-export">Download encrypted backup</button><button id="vault-backup-now">Save encrypted local backup</button>
+<label>Lock when idle<select id="vault-timer"><option value="5">5 minutes</option><option value="15" selected>15 minutes</option><option value="30">30 minutes</option><option value="0">Manual only</option></select></label></div>
+<h3>Tool permissions</h3><p class="small">Changes apply to future actions through the local server.</p><div id="privacy-permissions"></div><button id="save-permissions">Save permissions</button>
+<h3>Workspace backups and health</h3><p class="small">Automatic local snapshots cover indexed PDFs, SQLite databases, reviewed examples and saved adapter files. They are separate from the encrypted browser vault.</p>
+<div class="tool-row"><button id="integrity-check">Check databases</button><button id="workspace-backup">Create workspace snapshot</button><button id="maintenance-refresh">Refresh</button></div>
+<p id="maintenance-status" role="status"></p><div id="maintenance-list"></div>
+</section><section id="computer" hidden>
+<h2>Computer assistant</h2><p class="muted">Local actions and scheduled handoffs. Review each action before changing files or creating native items.</p>
+<details open><summary>Find and organize files</summary>
+<label>Folder path<input id="computer-root" placeholder="~/Documents" maxlength="1024"></label>
+<div class="tool-row"><input id="computer-query" placeholder="Filename or extension" maxlength="100" aria-label="Search filenames"><button id="computer-search">Search</button></div>
+<p id="computer-search-status" role="status"></p><div id="computer-files"></div>
+<label>Destination folder within the selected root<input id="computer-folder" placeholder="Archive" maxlength="1024"></label>
+<p id="computer-selected"></p><button id="computer-preview" disabled>Preview move</button><div id="computer-move"></div>
+</details>
+<details open><summary>Scheduled reminders and app handoffs</summary>
+<label>Title<input id="schedule-title" maxlength="200" placeholder="Review project notes"></label>
+<label>Due time<input id="schedule-due" type="datetime-local"></label>
+<label>Optional app to open<select id="schedule-app"><option value="">Reminder only</option></select></label>
+<button id="schedule-add">Schedule</button><div id="schedule-list"></div>
+<p class="muted small">Due items are retained locally and appear when ATLAS is running. Open a scheduled app when you are ready.</p>
+</details>
+<details><summary>Calendar and Reminders</summary>
+<label>Action<select id="native-kind"><option value="calendar">Create Calendar event</option><option value="reminder">Create reminder</option></select></label>
+<label>Title<input id="native-title" maxlength="200"></label>
+<label>Exact calendar or reminder list name<input id="native-collection" maxlength="200"></label>
+<label>Start or due time<input id="native-due" type="datetime-local"></label>
+<label id="native-end-label">End time<input id="native-end" type="datetime-local"></label>
+<button id="native-create">Review and create</button><p class="muted small">macOS may request Automation permission. ATLAS does not read existing events or reminders.</p>
+</details>
+<p id="computer-status" role="status"></p></section>
 <section id="learning" hidden>
 <h2>Personal model</h2>
 <p>Review one question and ideal answer at a time. Ratings stay in chat history. Only approved pairs enter this Mac’s learning set. Remove private details first.</p>
@@ -110,19 +162,35 @@
 <button id="learn-approve">Approve pair</button></div>
 <p>Use fresh questions with short, exact answers for checks. Keep near-duplicates out of training. One training pair is reserved for validation.</p>
 <details><summary>Approved examples</summary><div id="learn-list"></div></details>
+<div class="tool-row"><label class="pick">Review dataset file<input id="learn-import-file" type="file" hidden accept=".json,.jsonl,application/json"></label><button id="learn-export">Export reviewed dataset</button></div>
+<div id="learn-import-preview" hidden><h3>Review imported pairs</h3><div id="learn-import-list"></div><label><input id="learn-import-consent" type="checkbox"> I reviewed these pairs and their train/check split.</label><button id="learn-import-approve" disabled>Approve imported pairs</button><button id="learn-import-cancel">Cancel import</button></div>
 <h3>Local LoRA training</h3>
-<p>Trains a separate Qwen 4B CV adapter. Enabling requires improvement over the base, at least 80% exact matches and no previously correct check lost.</p>
+<p>Train a separate adapter for the selected MLX base. Enabling requires improvement over its base on held-out checks, at least 80% exact matches and no previously correct check lost.</p>
+<label>Model profile<select id="learn-profile"><option value="qwen4b-cv">Qwen 4B CV</option></select></label>
+<p id="learn-profile-status"></p><button id="learn-install" hidden>Download selected MLX base</button>
+<div class="training-config">
+<label>LoRA rank<select id="learn-rank"><option>4</option><option selected>8</option><option>16</option></select></label>
+<label>Layers<select id="learn-layers"><option>2</option><option selected>4</option><option>8</option></select></label>
+<label>Steps<select id="learn-steps"><option value="0">Automatic</option><option>25</option><option>50</option><option>100</option><option>150</option></select></label>
+<label>Learning rate<select id="learn-rate"><option value="0.000005">0.000005</option><option value="0.00001" selected>0.00001</option><option value="0.00002">0.00002</option></select></label>
+</div>
+<div id="learn-progress-panel" hidden><progress id="learn-progress" max="100"></progress><p id="learn-progress-detail" role="status"></p></div>
 <div class="tool-row"><button id="learn-train">Train candidate</button><button id="learn-stop" hidden>Stop training</button><button id="learn-enable" hidden>Enable candidate</button><button id="learn-disable" hidden>Disable personal model</button></div>
-<p id="learn-status" role="status"></p><div id="learn-report"></div></section>
+<p id="learn-status" role="status"></p><div id="learn-report"></div><h3>Saved adapter versions</h3><div id="learn-versions"></div></section>
 <section id="memory">
-<h2>Personal memory</h2><p>Only notes you save here can carry across General chats in this browser. Avoid secrets. Turning memory off keeps the notes on this device.</p>
+<h2>Personal memory</h2><p>Saved notes and optional conversation summaries can carry across General chats in this browser. Avoid secrets. Turning memory off retains saved notes.</p>
 <label><input type="checkbox" id="remember-me"> Use saved notes in General chat</label>
+<label><input type="checkbox" id="project-memory"> Use a separate memory scope for each workspace project</label>
+<label><input type="checkbox" id="cross-memory"> Recall relevant excerpts from past chats in this scope</label>
 <label>Memory scope <select id="scope"><option value="">Personal</option></select></label>
 <input id="scope-name" maxlength="45" placeholder="New project name" aria-label="New project name"><button id="add-scope">Create project</button>
 <p class="small">The selected scope applies to General chats in this browser. One note per line. Start a line with * to always include it. Other notes are matched by topic.</p>
 <textarea id="notes" rows="7" maxlength="12000" placeholder="Your preferences, projects and other details to remember"></textarea>
+<label>Expiration for new notes <select id="note-expiry"><option value="0">Never</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label>
 <button id="save-notes">Save notes</button><button id="export-notes">Export scope</button><button id="forget">Erase scope</button><div id="note-list"></div>
 <p id="note-status" role="status"></p>
+<h3>Search saved conversations</h3><div class="tool-row"><input id="memory-query" maxlength="400" placeholder="Find a topic or previous question" aria-label="Memory search query"><button id="memory-search">Search locally</button></div><p id="memory-search-status" role="status"></p><div id="memory-results"></div>
+<h3>Conversation summary</h3><pre id="memory-summary"></pre>
 <h3>Conversation context</h3><label><input type="checkbox" id="recall" checked> Include relevant older exchanges in this conversation</label><pre id="recap"></pre>
 </section>
 <section id="studio" hidden>

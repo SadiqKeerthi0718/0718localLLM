@@ -23,7 +23,8 @@ def connections(tmp_path):
 def test_status_reports_installation_without_claiming_account_access(connections):
     bridge, calls = connections
     status = bridge.status()
-    assert len(status["apps"]) == 7
+    assert {item["id"] for item in status["apps"]} == set(APPS)
+    assert {"calendar","reminders","notes","finder","textedit"} <= set(APPS)
     assert all(item["installed"] and item["launch_available"] for item in status["apps"])
     assert all(item["account_connected"] is False for item in status["apps"])
     assert calls == []

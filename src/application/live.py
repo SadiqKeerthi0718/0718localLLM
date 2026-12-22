@@ -31,15 +31,27 @@ class Stream:
         if self.cancelled.is_set():
             raise Cancelled()
 
-    def read(self, response, chat=False):
+    def read(self, response, chat=False, deadline_seconds=300):
         self.response = response
         self.preview = ""
         text = ""
         thinking = ""
+        expired = threading.Event()
+        def expire():
+            expired.set()
+            try:
+                response.fp.raw._sock.shutdown(socket.SHUT_RDWR)
+            except (AttributeError, OSError, ValueError):
+                pass
+        timer = threading.Timer(deadline_seconds, expire)
+        timer.daemon = True
+        timer.start()
         try:
             self.check()
             for line in response:
                 self.check()
+                if expired.is_set():
+                    raise TimeoutError("Generation deadline exceeded")
                 if not line.strip():
                     continue
                 frame = json.loads(line)
@@ -57,8 +69,11 @@ class Stream:
                         frame["message"] = {"content": text}
                     else:
                         frame.update(response=text, thinking=thinking)
+                    if expired.is_set():
+                        raise TimeoutError("Generation deadline exceeded")
                     return frame
             raise OSError("Incomplete local response")
         finally:
+            timer.cancel()
             self.response = None
             self.check()

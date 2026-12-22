@@ -1,5 +1,6 @@
 import Cocoa
 import WebKit
+import Darwin
 
 let origin = "http://127.0.0.1:8765"
 let fm = FileManager.default
@@ -16,7 +17,15 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     var previousFrame: NSRect?
     var stopping = false
     var attempts = 0
+    var connectionStarted = Date()
     var ready = false
+    var workspaceLoaded = false
+    var connectionEpoch = 0
+    var failures = [Date]()
+    var webFailures = [Date]()
+    var heartbeat: Timer?
+    var heartbeatMisses = 0
+    var heartbeatBusy = false
     let status = NSTextField(labelWithString:"Starting ATLAS…")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -49,7 +58,7 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         createMenus()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
-        connect()
+        beginConnection()
     }
 
     func createMenus(){
@@ -88,6 +97,8 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         view.addItem(withTitle:"Voice Assistant",action:#selector(voicePanel),keyEquivalent:"j").target = self
         view.addItem(withTitle:"Learning",action:#selector(learning),keyEquivalent:"l").target = self
         view.addItem(withTitle:"Diagnostics",action:#selector(diagnostics),keyEquivalent:"d").target = self
+        view.addItem(withTitle:"Privacy and Recovery",action:#selector(privacyPanel),keyEquivalent:"").target = self
+        view.addItem(withTitle:"Lock Workspace",action:#selector(lockWorkspace),keyEquivalent:"").target = self
         view.addItem(withTitle:"Open in Browser",action:#selector(browser),keyEquivalent:"b").target = self
         let windows = menu("Window")
         windows.addItem(withTitle:"Minimize",action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
@@ -135,6 +146,8 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     func applicationWillHide(_ notification: Notification){web.evaluateJavaScript("stopVoice()")}
     @objc func learning(){click("open-learning")}
     @objc func diagnostics(){web.evaluateJavaScript("toolPage('monitor')")}
+    @objc func privacyPanel(){click("open-privacy")}
+    @objc func lockWorkspace(){web.evaluateJavaScript("lockVault().catch(e=>notice(e.message))")}
     @objc func browser(){NSWorkspace.shared.open(URL(string:origin)!)}
 
     func run(_ url:URL, _ args:[String]) throws -> Process {
@@ -150,7 +163,12 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         env.removeValue(forKey:"PYTHONHOME")
         proc.environment = env
         let log = support.appendingPathComponent("ATLAS.log")
-        if !fm.fileExists(atPath:log.path){fm.createFile(atPath:log.path,contents:nil)}
+        if let attributes = try? fm.attributesOfItem(atPath:log.path), let size = attributes[.size] as? NSNumber, size.intValue > 5*1024*1024 {
+            let previous = support.appendingPathComponent("ATLAS.previous.log")
+            try? fm.removeItem(at:previous)
+            try? fm.moveItem(at:log,to:previous)
+        }
+        if !fm.fileExists(atPath:log.path){fm.createFile(atPath:log.path,contents:nil,attributes:[.posixPermissions:0o600])}
         let out = try FileHandle(forWritingTo:log)
         try out.seekToEnd()
         proc.standardOutput = out
@@ -165,12 +183,12 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
            path.hasPrefix("/"),fm.fileExists(atPath:path) {state = URL(fileURLWithPath:path)}
         do {
             let exe = resources.appendingPathComponent("python/bin/python3.11")
-            server = try run(exe,["-B","-m","src.application.server","--state-dir",state.path])
-            server?.terminationHandler = { _ in DispatchQueue.main.async {
-                if !self.stopping && self.ready {
-                    self.ready = false
-                    self.fail("The local service stopped. Reopen ATLAS. Details are in Library/Application Support/ATLAS/ATLAS.log.")
-                }
+            let child = try run(exe,["-B","-m","src.application.server","--state-dir",state.path])
+            server = child
+            child.terminationHandler = { [weak self] process in DispatchQueue.main.async {
+                guard let self = self, !self.stopping, self.server === process else {return}
+                self.server = nil
+                self.recover("Local service exited (code \(process.terminationStatus)).")
             }}
         } catch {fail(error.localizedDescription);return}
         let req = URLRequest(url:URL(string:"http://127.0.0.1:11434/api/version")!,timeoutInterval:1)
@@ -185,27 +203,90 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
             }
         }.resume()
     }
-    func connect(){
-        if stopping{return}
-        let req = URLRequest(url:URL(string:origin+"/api/desktop")!, cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:1)
+    func beginConnection(){
+        connectionEpoch += 1
+        attempts = 0
+        connectionStarted = Date()
+        connect(connectionEpoch)
+    }
+    func recover(_ reason:String){
+        guard !stopping else {return}
+        ready=false;heartbeatMisses=0;heartbeatBusy=false
+        connectionEpoch += 1
+        failures=failures.filter{Date().timeIntervalSince($0)<300}
+        guard failures.count<3 else {fail("ATLAS could not recover after three attempts. See Library/Application Support/ATLAS/ATLAS.log.");return}
+        failures.append(Date())
+        let log = support.appendingPathComponent("ATLAS.log")
+        if let out=try? FileHandle(forWritingTo:log){
+            _ = try? out.seekToEnd()
+            try? out.write(contentsOf:Data(("Recovery: "+reason+"\n").utf8))
+            try? out.close()
+        }
+        status.stringValue="Recovering ATLAS…"
+        window.title="ATLAS · Recovering local service"
+        if workspaceLoaded {web.evaluateJavaScript("stopVoice(); notice('Local service is reconnecting…')")}
+        let epoch=connectionEpoch
+        DispatchQueue.main.asyncAfter(deadline:.now()+Double(failures.count)){
+            guard !self.stopping,self.connectionEpoch==epoch else{return}
+            self.attempts=0;self.connectionStarted=Date();self.connect(epoch)
+        }
+    }
+    func stopUnresponsiveService(){
+        guard let child=server, child.isRunning else {server=nil;recover("Local service did not respond.");return}
+        ready=false;connectionEpoch += 1
+        child.terminate()
+        DispatchQueue.main.asyncAfter(deadline:.now()+8){
+            if self.server === child && child.isRunning {kill(child.processIdentifier,SIGKILL)}
+        }
+    }
+    func connect(_ epoch:Int){
+        if stopping || epoch != connectionEpoch{return}
+        let req=URLRequest(url:URL(string:origin+"/api/desktop")!,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:2)
         URLSession.shared.dataTask(with:req){data,response,_ in
             DispatchQueue.main.async {
-                if self.stopping{return}
-                if let data=data, let d=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
-                   d["application"] as? String == "ATLAS", d["protocol"] as? Int == 10 {
-                    self.ready=true
-                    self.web.load(URLRequest(url:URL(string:origin+"/")!))
+                if self.stopping || epoch != self.connectionEpoch{return}
+                if let data=data,let d=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+                   d["application"] as? String=="ATLAS",d["protocol"] as? Int==11 {
+                    self.ready=true;self.heartbeatMisses=0
+                    if self.workspaceLoaded {
+                        self.status.removeFromSuperview()
+                        self.window.title="ATLAS · Local workspace"
+                        self.web.evaluateJavaScript("notice(); refresh().catch(()=>{}); pump()")
+                    }else{
+                        self.workspaceLoaded=true
+                        self.web.load(URLRequest(url:URL(string:origin+"/")!))
+                    }
+                    self.startHeartbeat()
                     return
                 }
                 if response != nil {self.fail("Port 8765 is in use by a different service or an older ATLAS build. Close it and reopen ATLAS.");return}
-                if self.server == nil {self.startServices()}
+                if self.server==nil {self.startServices()}
                 self.attempts += 1
-                if self.attempts>75 || self.server?.isRunning == false {
-                    self.fail("Unable to start ATLAS. See Library/Application Support/ATLAS/ATLAS.log.");return
-                }
-                DispatchQueue.main.asyncAfter(deadline:.now()+0.25){self.connect()}
+                if Date().timeIntervalSince(self.connectionStarted)>180 {self.stopUnresponsiveService();return}
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.3){self.connect(epoch)}
             }
         }.resume()
+    }
+    func startHeartbeat(){
+        if heartbeat != nil{return}
+        heartbeat=Timer.scheduledTimer(withTimeInterval:10,repeats:true){[weak self] _ in
+            Task { @MainActor in self?.checkHeartbeat() }
+        }
+    }
+    func checkHeartbeat(){
+        guard ready,!stopping,!heartbeatBusy else{return}
+        heartbeatBusy=true
+        let req=URLRequest(url:URL(string:origin+"/api/desktop")!,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:3)
+        URLSession.shared.dataTask(with:req){data,_,_ in DispatchQueue.main.async {
+            self.heartbeatBusy=false
+            guard self.ready,!self.stopping else{return}
+            if let data=data,let d=try? JSONSerialization.jsonObject(with:data) as? [String:Any],d["application"] as? String=="ATLAS",d["protocol"] as? Int==11 {
+                self.heartbeatMisses=0
+            }else{
+                self.heartbeatMisses += 1
+                if self.heartbeatMisses>=3 {self.stopUnresponsiveService()}
+            }
+        }}.resume()
     }
     func fail(_ text:String){
         let a = NSAlert()
@@ -217,6 +298,7 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
     func applicationWillTerminate(_ notification:Notification){
         stopping=true
+        heartbeat?.invalidate()
         for p in [server,ollama].compactMap({$0}) where p.isRunning{p.terminate()}
     }
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {
@@ -227,7 +309,11 @@ final class Atlas: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
             else {self.window.title="ATLAS · Local workspace"}
         }
     }
-    func webViewWebContentProcessDidTerminate(_ webView:WKWebView){webView.reload()}
+    func webViewWebContentProcessDidTerminate(_ webView:WKWebView){
+        webFailures=webFailures.filter{Date().timeIntervalSince($0)<300}
+        if webFailures.count>=3 {fail("The workspace repeatedly stopped responding. Reopen ATLAS to recover.");return}
+        webFailures.append(Date());webView.reload()
+    }
     func webView(_ webView:WKWebView,decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void){
         guard let url=action.request.url else {decisionHandler(.cancel);return}
         let local=url.scheme=="http" && url.host=="127.0.0.1" && url.port==8765

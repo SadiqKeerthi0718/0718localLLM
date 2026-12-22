@@ -40,23 +40,24 @@ function sync() {
   $('conversation').setAttribute('aria-busy', String(state.busy));
   $('depth').hidden=!general();
   if(!general())$('depth').value='instant';
-  $('send').disabled = state.busy || (!['code', 'edit', 'app', 'general', 'dictionary'].includes($('task').value) && !state.selected.size) || (!['app','dictionary','sources'].includes($('task').value) && (!state.online || !$('model').value));
+  $('agent-role').hidden=!general()||$('depth').value!=='agents';
+  $('send').disabled = state.busy || (!['code', 'edit', 'app', 'general', 'dictionary', 'math', 'web'].includes($('task').value) && !state.selected.size) || (!['app','dictionary','sources','math','web'].includes($('task').value) && (!state.online || !$('model').value));
   const personal=$('model').querySelector('option[value="atlas-personal"]');
   if(personal){
     personal.disabled=!general()||$('mode').value==='compare';
     if(personal.disabled&&$('model').value==='atlas-personal')$('model').value='atlas-auto';
   }
-  const codeTask = ['code', 'edit', 'app', 'general', 'dictionary'].includes($('task').value);
-  const dictionary = $('task').value === 'dictionary';
-  $('question').placeholder = $('task').value==='sources'?'Find exact passages in selected PDFs':dictionary ? 'Enter an English word or phrase' : 'Ask ATLAS';
-  $('task-hint').textContent = dictionary ? 'Enter a word or phrase directly. Uses local Wiktionary entries.' : general() ? 'Try “What does break the ice mean?” for a local dictionary lookup.' : $('task').value === 'app' ? 'Enter Open Safari, Open Chrome with a URL, or Open followed by a listed app. Launch requires clicking the prepared button.' : $('task').value === 'edit' ? 'Load a saved file below, then describe your edit in the question box. AI editing supports small files; manual editing supports larger files.' : codeTask ? 'Code drafting uses the selected local model. Documents and two-model workflows are not used; code is not run automatically.' : 'Study tasks use retrieved excerpts. Outputs may not cover the entire document.';
+  const codeTask = ['code', 'edit', 'app', 'general', 'dictionary', 'math', 'web'].includes($('task').value);
+  const dictionary = $('task').value === 'dictionary', math=$('task').value==='math', web=$('task').value==='web';
+  $('question').placeholder = $('task').value==='sources'?'Find exact passages in selected PDFs':dictionary ? 'Enter an English word or phrase' : math ? 'Solve x^2 = 4' : web ? 'Search the web or enter a public URL' : 'Ask ATLAS';
+  $('task-hint').textContent = dictionary ? 'Enter a word or phrase directly. Uses local Wiktionary entries.' : math ? 'Try solve x^2 = 4, differentiate x^3 or integrate sin(x). Use explicit multiplication, e.g. 2*x.' : web ? 'The entered query is sent to a public search provider. Chat history and memory stay local.' : general() ? 'Try “What does break the ice mean?” for a local dictionary lookup.' : $('task').value === 'app' ? 'Enter Open Safari, Open Chrome with a URL, or Open followed by a listed app. Launch requires clicking the prepared button.' : $('task').value === 'edit' ? 'Load a saved file below, then describe your edit in the question box. AI editing supports small files; manual editing supports larger files.' : codeTask ? 'Code drafting uses the selected local model. Documents and two-model workflows are not used; code is not run automatically.' : 'Study tasks use retrieved excerpts. Outputs may not cover the entire document.';
   $('options').textContent = ($('task').value === 'auto' ? 'Study tools' : $('task').selectedOptions[0].text.split(' ·')[0]) + ' ⌄';
   $('vision').disabled = state.busy;
   $('file').disabled = state.busy || Boolean(state.indexing);
   $('clear').disabled = state.busy;
   for (const id of ['model', 'large-model', 'mode', 'retrieval', 'verify', 'refresh', 'task', 'saved-output', 'save-output', 'new-output', 'run-calculation', 'output-revision', 'output-title', 'output-text', 'connection-url', 'wa-phone', 'wa-message', 'wa-prepare', 'connections-refresh']) $(id).disabled = state.busy;
   for (const button of document.querySelectorAll('.connection-action')) button.disabled = state.busy || button.dataset.available !== 'true';
-  $('selection-hint').textContent = dictionary ? 'English dictionary · offline' : general() ? 'General chat · Add a PDF' : codeTask ? 'File/code task · no document retrieval' : state.selected.size ? `${state.selected.size} source${state.selected.size === 1 ? '' : 's'} selected` : 'Upload and select a PDF to begin';
+  $('selection-hint').textContent = dictionary ? 'English dictionary · offline' : math ? 'Symbolic math · offline' : web ? 'Public web research · internet required' : general() ? 'General chat · Add a PDF' : codeTask ? 'File/code task · no document retrieval' : state.selected.size ? `${state.selected.size} source${state.selected.size === 1 ? '' : 's'} selected` : 'Upload and select a PDF to begin';
   $('doc-count').textContent = String(state.docs.length);
   if(window.resetMissingPDF)resetMissingPDF();
   if(window.syncVision)syncVision();
@@ -96,7 +97,7 @@ function renderDocuments() {
     const row = el('div', undefined, 'document');
     const box = document.createElement('input'); box.type = 'checkbox'; box.checked = state.selected.has(doc.id);
     box.disabled = state.busy; box.id = `doc-${doc.id}`;
-    box.addEventListener('change', () => { if (box.checked && general()) $('task').value = 'auto'; box.checked ? state.selected.add(doc.id) : state.selected.delete(doc.id); sync(); });
+    box.addEventListener('change', () => { if (box.checked && general()&&!['research','agents'].includes($('depth').value)) $('task').value = 'auto'; box.checked ? state.selected.add(doc.id) : state.selected.delete(doc.id); sync(); });
     const label = el('label'); label.htmlFor = box.id;
     label.append(el('span', doc.name, 'document-name'), el('span', `${doc.pages} pages · ${doc.chunks} passages`, 'document-meta'));
     const remove = el('button', '×', 'delete'); remove.type = 'button'; remove.disabled = state.busy; remove.setAttribute('aria-label', `Remove ${doc.name}`);
@@ -143,6 +144,19 @@ function renderAnswer(container, result) {
     container.append(cols,el('p','Follow-ups use the first answer.','answer-meta'));return;
   }
   if(result.comparison_error)container.append(el('p',result.comparison_error,'notice'));
+  if(result.task_type==='web'){
+    container.append(el('p','ATLAS · WEB RESEARCH','answer-label'),formattedReply(result.answer));
+    const when=result.web_fetched_at?new Date(result.web_fetched_at).toLocaleString():'';
+    container.append(el('p',[result.web_provider,when].filter(Boolean).join(' · '),'answer-meta'));
+    for(const warning of result.web_warnings||[])container.append(el('p',warning,'notice'));
+    for(const source of result.web_sources||[]){
+      const card=el('details',undefined,'web-source'),summary=el('summary','['+source.id+'] '+source.title);
+      const link=el('a',source.domain+' ↗');link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';
+      card.append(summary,link,el('p',[source.source_type,source.read_status,source.published].filter(Boolean).join(' · '),'answer-meta'),el('p',source.excerpt));
+      container.append(card);
+    }
+    return;
+  }
   if (result.task_type === 'general') {
     const source=result.answer.match(/\n\nWiktionary contributors via Kaikki · CC BY-SA 4\.0\n(https:\/\/en\.wiktionary\.org\/wiki\/[^\s]+#English)$/);
     const literal=result.vision_mode==='ocr'||(result.vision&&result.model_name==='ATLAS Vision');
@@ -181,6 +195,17 @@ function renderAnswer(container, result) {
       container.append(listen);
     }
     return;
+  }
+  if(result.computer_plan){
+    const plan=result.computer_plan;
+    container.append(formattedReply(result.answer),el('p','Due: '+new Date(plan.due).toLocaleString(),'answer-meta'));
+    const status=el('p','Awaiting approval.','answer-meta'),button=action('Approve local reminder',async()=>{
+      button.disabled=true;
+      try{
+        const response=await computerAction(plan);renderSchedule(response);status.textContent='Scheduled locally.';
+      }catch(error){status.textContent=error.message;button.disabled=false;}
+    });
+    container.append(button,status);return;
   }
   if (result.app_plan) {
     const plan = result.app_plan;
@@ -320,7 +345,7 @@ $('file').addEventListener('change', async () => {
   $('upload-status').textContent = 'Reading and indexing your PDF…';
   try {
     const task = await api('/api/documents?name=' + encodeURIComponent(file.name) + ($('vision').checked ? '&vision=1' : ''), { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file });
-    const result = await poll(task.job_id); state.selected.add(result.document.id); if (general() && originalTask==='general' && !activeChat && $('depth').value!=='research') $('task').value = 'auto'; await refresh();
+    const result = await poll(task.job_id); state.selected.add(result.document.id); if (general() && originalTask==='general' && !activeChat && !['research','agents'].includes($('depth').value)) $('task').value = 'auto'; await refresh();
     $('upload-status').textContent = result.duplicate ? 'This PDF is already indexed.' : 'Ready · ' + result.document.chunks + ' passages indexed';
     if (result.visuals) {
       const v = result.visuals;
@@ -340,7 +365,7 @@ $('ask-form').addEventListener('submit', event => {
     $('library').open=true;
     return notice('Select at least one PDF in Documents for Research.');
   }
-  if (!question || (!['code', 'edit', 'app', 'general', 'dictionary'].includes($('task').value) && !state.selected.size) || (!['app','dictionary','sources'].includes($('task').value) && !state.online)) return;
+  if (!question || (!['code', 'edit', 'app', 'general', 'dictionary', 'math', 'web'].includes($('task').value) && !state.selected.size) || (!['app','dictionary','sources','math','web'].includes($('task').value) && !state.online)) return;
   if ($('task').value === 'edit' && !state.editing) return notice('Load a saved output before asking for an edit.');
   if (!state.busy) enqueue({task:$('task').value,artifact_id:state.editing?.id||null,
     expected_revision:state.editing?.revision||null,question,document_ids:[...state.selected],
@@ -352,6 +377,7 @@ $('question').addEventListener('keydown', event => {
 });
 $('clear').addEventListener('click', () => { if (!state.busy) $('conversation').replaceChildren(welcome.cloneNode(true)); });
 $('refresh').addEventListener('click', () => refresh().catch(error => notice(error.message)));
+$('depth').addEventListener('change',sync);
 const initialRefresh=refresh().catch(error => { notice(error.message); sync(); });
 
 async function refreshArtifacts() {
@@ -479,7 +505,7 @@ $('question').oninput = resizeQuestion;
 $('clear').onclick = () => {
   clearVision();
   $('output-editor').open = false; $('question').value = ''; resizeQuestion();
-  activeChat=null; updateProjectLabel();restoreDraft();  window.speechSynthesis?.cancel(); $('task').value = 'general'; sync(); notice();
+  activeChat=null; updateProjectLabel();window.trackWorkspaceChat?.(null);restoreDraft();  window.speechSynthesis?.cancel(); $('task').value = 'general'; sync(); notice();
   if (mobile.matches) sidebar(false);
   $('question').focus();
 };
@@ -559,26 +585,38 @@ function formattedReply(raw) {
 }
 
 let activeChat=null;
+const documentReady=new Promise(resolve=>{
+  if(document.readyState==='complete')resolve();
+  else document.addEventListener('DOMContentLoaded',resolve,{once:true});
+});
 const chatDB=new Promise((resolve,reject)=>{
-  const req=indexedDB.open('atlas-history',1);
-  req.onupgradeneeded=()=>req.result.createObjectStore('chats',{keyPath:'id'});
+  const req=indexedDB.open('atlas-history',2);
+  req.onupgradeneeded=()=>{
+    if(!req.result.objectStoreNames.contains('chats'))req.result.createObjectStore('chats',{keyPath:'id'});
+    if(!req.result.objectStoreNames.contains('privacy'))req.result.createObjectStore('privacy',{keyPath:'id'});
+  };
+  req.onblocked=()=>reject(Error('Close older ATLAS tabs to upgrade chat storage.'));
   req.onsuccess=()=>resolve(req.result);
   req.onerror=()=>reject(req.error);
 });
-async function historyStore(method,value) {
+async function historyRaw(method,value) {
   const db=await chatDB;
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction('chats',method==='getAll'?'readonly':'readwrite');
+    const tx=db.transaction('chats',['getAll','get'].includes(method)?'readonly':'readwrite');
     const store=tx.objectStore('chats');
     const req=method==='getAll'?store.getAll():store[method](value);
     tx.oncomplete=()=>resolve(req.result);
     tx.onabort=()=>reject(tx.error);
   });
 }
+async function historyStore(method,value){
+  await documentReady;
+  return window.vaultHistory?window.vaultHistory(method,value):historyRaw(method,value);
+}
 function historyError(){notice('Chat history unavailable. Check browser storage permissions and free space.');}
 function openChat(chat) {
-  if(state.busy)return;
-  stopVoice();notice();clearVision();activeChat=chat;state.folder=chat.folder||'';updateProjectLabel();
+  if(state.busy||window.vaultLocked?.())return;
+  stopVoice();notice();clearVision();activeChat=chat;state.folder=chat.folder||'';updateProjectLabel();window.trackWorkspaceChat?.(chat);
   $('conversation').replaceChildren();$('output-editor').open=false;
   for(const [index,{question,result}] of chat.entries.entries()){
     const msg=el('article',undefined,'message');
@@ -613,6 +651,7 @@ async function showChats(){
     if(group!==lastGroup){$('chats').append(el('div',group,'chat-date'));lastGroup=group;}
     const row=el('div',undefined,'chat-row'),open=el('button',(chat.archived?'Archived · ':chat.pinned?'★ ':'')+chat.title);
     open.title=chat.title;open.dataset.chatId=chat.id;
+    row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData('application/x-atlas-chat',chat.id);
     if(chat.id===activeChat?.id)open.setAttribute('aria-current','page');
     open.onclick=()=>openChat(chat);
     const menu=el('details'),actions=el('summary','•••');
@@ -639,7 +678,7 @@ async function showChats(){
             if(activeChat?.id===chat.id)activeChat.title=chat.title;
           }else if(label==='Delete'){
             if(!confirm('Delete this conversation from this browser? Saved outputs remain separate.'))return;
-            await historyStore('delete',chat.id);if(activeChat?.id===chat.id)$('clear').click();
+            await historyStore('delete',chat.id);window.removeWorkspaceTab?.(chat.id);if(activeChat?.id===chat.id)$('clear').click();
           }else{
             const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(chat,null,2)],{type:'application/json'}));
             a.download='ATLAS-chat.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);

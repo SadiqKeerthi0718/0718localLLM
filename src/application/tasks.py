@@ -29,7 +29,7 @@ def resolve_task(request, selected="auto"):
                          "Use the editor's Run calculation button for arithmetic.")
     if selected == "auto" and re.match(
             r"^(?:please\s+)?(?:open|launch)\s+"
-            r"(?:whatsapp|safari|google chrome|chrome|calculator|claude|chatgpt|antigravity)\b",
+            r"(?:whatsapp|safari|google chrome|chrome|calculator|claude|chatgpt|calendar|reminders|notes|finder|textedit|antigravity)\b",
             request, re.I):
         return "app"
     if selected != "app" and re.search(

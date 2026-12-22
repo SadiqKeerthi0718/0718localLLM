@@ -52,7 +52,15 @@ class Workspace:
         from src.application.connections import AppConnections
 
         self.connections = AppConnections()
+        from .computer import ComputerAssistant
+        self.computer = ComputerAssistant(self.state)
+        from .security import ToolPolicy
+        from .maintenance import Maintenance
+        self.policy = ToolPolicy(self.state)
+        self.maintenance = Maintenance(self)
         self.chat_rates = {}
+        from .reliability import ModelObservations
+        self.model_observations = ModelObservations()
         self.embedder = None
         self.verifier = None
         self.reranker = None
@@ -73,7 +81,7 @@ class Workspace:
     def health(self):
         status = {"ollama": False, "models": [], "default_model": None, "document_count": len(self.documents())}
         status.update(application_build="visual_memory_v2",
-                      routing_policy="heuristic_v2",
+                      routing_policy="adaptive_v3",
                       prompt_profile="grounded_v4_parts", retrieval_cache="single_corpus_3000_chunks")
         try:
             with urllib.request.urlopen(self.base_url + "/api/tags", timeout=3) as response:
@@ -92,6 +100,20 @@ class Workspace:
         except (OSError, ValueError, KeyError):
             pass
         return status
+
+    def loaded_models(self):
+        """Use Ollama's live resident-model metrics without retaining prompts."""
+        try:
+            with urllib.request.urlopen(self.base_url + "/api/ps", timeout=1) as response:
+                payload = json.load(response)
+            entries = payload.get("models", [])
+            return [
+                dict(name=m["name"], memory_mib=round(m.get("size", 0)/2**20),
+                     accelerator_mib=round(m.get("size_vram", 0)/2**20))
+                for m in entries if isinstance(m, dict) and isinstance(m.get("name"), str)
+            ]
+        except (OSError, ValueError, TypeError, AttributeError):
+            return []
 
     def _embedder(self):
         if self.embedder is None:
@@ -387,6 +409,10 @@ class Workspace:
         if any("unverified visual interpretation" in item.text for item in evidence):
             citation_warnings = list(citation_warnings) + [
                 "Retrieved evidence includes AI image descriptions. Check the original page before relying on them."]
+        from .security import suspicious_content
+        if any(suspicious_content(item.text) for item in evidence):
+            citation_warnings = list(citation_warnings) + [
+                "An excerpt contains instruction-like text. Treat it as untrusted document data; inspect the source."]
         result.update(raw_answer=raw_answer, citation_warnings=citation_warnings,
                       verification_profile="guarded_qa_v1", prompt_profile=PROFILE)
         result.update(

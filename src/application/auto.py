@@ -31,6 +31,16 @@ def routed_task(workspace, *args):
     args = list(args)
     models = workspace.health()["models"]
     args[3], reason = choose(args[0], args[7], models)
+    if args[5] == "single":
+        compact = [m for m in (INSTRUCT_MODEL, SMALL) if m in models]
+        if compact and args[3] == LARGE and any(resources().values()):
+            args[3], reason = compact[0], "Resource pressure"
+        observations = getattr(workspace, "model_observations", None)
+        if observations and args[3] in compact:
+            from .reliability import prefer_healthy
+            selected, explanation = prefer_healthy(args[3], compact, observations.snapshot())
+            if explanation:
+                args[3], reason = selected, explanation
     if args[5] != "single" and args[7] not in {"code", "edit"}:
         args[6] = args[6] or (LARGE if LARGE in models else models[-1])
         args[3] = next((m for m in [INSTRUCT_MODEL, SMALL, *models] if m in models and m != args[6]), args[3])

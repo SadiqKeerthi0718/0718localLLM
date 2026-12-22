@@ -19,7 +19,9 @@ MODELS = [SMALL, LARGE, INSTRUCT_MODEL]
     ("Build a form", "code", LARGE),
     ("Outline this", "summary", SMALL),
 ])
-def test_auto(text, task, expected):
+def test_auto(text, task, expected, monkeypatch):
+    import psutil
+    monkeypatch.setattr(psutil, "virtual_memory", lambda: SimpleNamespace(available=8 * 1024**3))
     assert choose(text, task, MODELS)[0] == expected
     assert choose(text, task, ["other"])[0] == "other"
     with pytest.raises(AppError):

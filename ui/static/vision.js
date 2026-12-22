@@ -12,7 +12,8 @@ const imageDefaults={
 };
 // Keep large payloads separate from localStorage and from permanent chat history.
 async function visionStore(operation,key,images){
-  return new Promise((resolve,reject)=>{
+  if(operation==='put'&&vaultEnabled())images={sealed:await vaultSeal(images,'image:'+key)};
+  const result=await new Promise((resolve,reject)=>{
     const request=indexedDB.open('atlas-pending-images',1);
     request.onupgradeneeded=()=>request.result.createObjectStore('pending');
     request.onerror=()=>reject(request.error);
@@ -20,11 +21,12 @@ async function visionStore(operation,key,images){
       const db=request.result;
       const tx=db.transaction('pending',operation==='get'?'readonly':'readwrite');
       const store=tx.objectStore('pending');
-      const r=operation==='put'?store.put(images,key):store[operation](key);
+      const r=operation==='put'?store.put(images,key):operation==='clear'?store.clear():store[operation](key);
       tx.oncomplete=()=>{db.close();resolve(r.result);};
       tx.onabort=()=>{db.close();reject(tx.error);};
     };
   });
+  return operation==='get'&&result?.sealed?await vaultOpen(result.sealed,'image:'+key):result;
 }
 function syncVision(){
   const active=!!state.hasImages;

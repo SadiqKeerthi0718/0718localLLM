@@ -10,12 +10,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.application.general import messages
 
 
+def template(tokenizer, turns):
+    try:
+        return tokenizer.apply_chat_template(turns, tokenize=True, add_generation_prompt=True, enable_thinking=False)
+    except TypeError:
+        return tokenizer.apply_chat_template(turns, tokenize=True, add_generation_prompt=True)
+
+
 def encode_pair(tokenizer, question, response):
     # Use the inference prefix exactly. The generic chat template inserts empty
     # reasoning tags for assistant turns, even on the non-thinking Instruct model.
-    prefix = tokenizer.apply_chat_template(
-        messages(question, []), tokenize=True, add_generation_prompt=True
-    )
+    prefix = template(tokenizer, messages(question, []))
     target = tokenizer.encode(response, add_special_tokens=False)
     return prefix + target + [tokenizer.eos_token_id], len(prefix)
 
@@ -23,9 +28,7 @@ def encode_pair(tokenizer, question, response):
 def answer(model, tokenizer, turns, limit):
     from mlx_lm import generate
 
-    prompt = tokenizer.apply_chat_template(
-        turns, tokenize=True, add_generation_prompt=True
-    )
+    prompt = template(tokenizer, turns)
     if len(prompt) > 12000:
         raise ValueError("Context limit exceeded")
     return generate(
@@ -33,15 +36,16 @@ def answer(model, tokenizer, turns, limit):
     ).strip()
 
 
-def evaluate(model, tokenizer, checks):
+def evaluate(model, tokenizer, checks, stage="check"):
     scores = []
-    for row in checks:
+    for index,row in enumerate(checks,1):
+        print(f"ATLAS {stage} · {index} of {len(checks)}", flush=True)
         output = answer(model, tokenizer, messages(row["question"], []), 128)
         scores.append(" ".join(output.split()) == " ".join(row["answer"].split()))
     return scores
 
 
-def train(base, run, rows, smoke=False):
+def train(base, run, rows, smoke=False, config_options=None):
     from mlx_lm import load
     import mlx.core as mx
     import mlx.nn as nn
@@ -70,19 +74,20 @@ def train(base, run, rows, smoke=False):
             )
             raise ValueError("Use short exact reference answers")
     print("ATLAS Measuring baseline on held-out questions…", flush=True)
-    before = evaluate(model, tokenizer, checks)
+    before = evaluate(model, tokenizer, checks, "Baseline evaluation")
     # The final approved training example is reserved for validation, separate from the final checks.
     training, valid = examples[:-1], examples[-1]
-    steps = 2 if smoke else min(100, 2 * len(training))
+    opts = config_options or {}
+    steps = 2 if smoke else (opts.get("steps") or min(100, 2 * len(training)))
     mx.random.seed(42)
     config = dict(
-        num_layers=4,
+        num_layers=opts.get("layers",4),
         fine_tune_type="lora",
-        lora_parameters=dict(rank=8, dropout=0.0, scale=20.0),
+        lora_parameters=dict(rank=opts.get("rank",8), dropout=0.0, scale=20.0),
     )
     model.freeze()
     linear_to_lora_layers(model, config["num_layers"], config["lora_parameters"])
-    optimizer = optim.Adam(learning_rate=1e-5)
+    optimizer = optim.Adam(learning_rate=opts.get("learning_rate",1e-5))
 
     def loss(net, pair):
         # Single-example batches avoid padding. Predict only the response and its end token.
@@ -101,7 +106,7 @@ def train(base, run, rows, smoke=False):
         mx.eval(model.trainable_parameters(), optimizer.state, value)
         if not math.isfinite(value.item()):
             raise ValueError("Training loss is not finite")
-        print(f"ATLAS Training LoRA · step {step+1} of {steps}", flush=True)
+        print(f"ATLAS Training LoRA · step {step+1} of {steps} · loss {value.item():.4f}", flush=True)
     validation = loss(model, valid).item()
     if not math.isfinite(validation):
         raise ValueError("Validation loss is not finite")
@@ -120,7 +125,7 @@ def train(base, run, rows, smoke=False):
     gc.collect()
     mx.clear_cache()
     candidate, tokenizer = load(str(base), adapter_path=str(run))
-    after = evaluate(candidate, tokenizer, checks)
+    after = evaluate(candidate, tokenizer, checks, "Candidate evaluation")
     result = dict(
         training=len(examples) - 1,
         validation=1,
@@ -136,14 +141,23 @@ def train(base, run, rows, smoke=False):
 
 
 if __name__ == "__main__":
-    mode, base, run = sys.argv[1:]
-    data = json.load(sys.stdin)
-    if mode == "chat":
-        from mlx_lm import load
-
-        model, tokenizer = load(base, adapter_path=run)
-        response = answer(model, tokenizer, data, 2048)
-        if response:
-            print("ANSWER " + json.dumps(response))
+    mode, base, run = sys.argv[1:4]
+    config = json.loads(sys.argv[4]) if len(sys.argv) > 4 else {}
+    if mode == "install":
+        from huggingface_hub import snapshot_download
+        print("ATLAS Downloading pinned MLX model files…", flush=True)
+        snapshot_download(repo_id=config["repo"], revision=config["revision"], local_dir=base,
+                          allow_patterns=["*.json","*.safetensors","*.jinja","*.txt","*.model"])
+        marker = Path(base)/"atlas-profile.json"
+        marker.write_text(json.dumps(config))
+        print("ATLAS Model download complete.", flush=True)
     else:
-        train(Path(base), Path(run), data, smoke=mode == "smoke")
+        data = json.load(sys.stdin)
+        if mode == "chat":
+            from mlx_lm import load
+            model, tokenizer = load(base, adapter_path=run)
+            response = answer(model, tokenizer, data, 2048)
+            if response:
+                print("ANSWER " + json.dumps(response))
+        else:
+            train(Path(base), Path(run), data, smoke=mode == "smoke", config_options=config)
