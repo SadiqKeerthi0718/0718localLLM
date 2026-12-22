@@ -87,6 +87,7 @@ def chunk_document(
     overlap: int = 60,
     encoding_name: str = "cl100k_base",
     clean: bool = True,
+    contextual: bool = False,
 ) -> list[TextChunk]:
     """Partition a PDF document into token-bounded, page-isolated chunks.
 
@@ -175,6 +176,12 @@ def chunk_document(
 
         while start < total_tokens:
             end = min(start + chunk_size, total_tokens)
+            if contextual and end < total_tokens:
+                # Prefer a nearby sentence or paragraph boundary without crossing the page.
+                for point in range(end, max(start + overlap + 1, end-70), -1):
+                    if encoding.decode(tokens[max(start,point-3):point]).rstrip().endswith((".", "!", "?", ";")) or encoding.decode(tokens[point-1:point]).endswith("\n"):
+                        end=point
+                        break
             window_tokens = tokens[start:end]
             chunk_text = encoding.decode(window_tokens)
             chunk_id = f"{doc_hash}_{page.page_number}_{chunk_index}"
@@ -195,7 +202,7 @@ def chunk_document(
             chunk_index += 1
             if end == total_tokens:
                 break
-            start += step
+            start = end - overlap if contextual else start + step
 
     logger.info(
         f"Completed chunking for '{document.filename}': generated {len(all_chunks)} chunks "

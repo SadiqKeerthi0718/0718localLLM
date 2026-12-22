@@ -58,6 +58,8 @@ class Workspace:
         from .maintenance import Maintenance
         self.policy = ToolPolicy(self.state)
         self.maintenance = Maintenance(self)
+        from .evaluation import Evaluation
+        self.evaluation = Evaluation(self.state)
         self.chat_rates = {}
         from .reliability import ModelObservations
         self.model_observations = ModelObservations()
@@ -138,7 +140,7 @@ class Workspace:
             loader = PDFLoader(layout=True, vision=vision)
             doc = loader.load(target)
             doc.filename = name
-            chunks = chunk_document(doc)
+            chunks = chunk_document(doc, contextual=True)
             if not chunks:
                 raise AppError("This PDF has no extractable text. Apply OCR or choose a text PDF.")
             if len(chunks) > 3000:
@@ -276,6 +278,7 @@ class Workspace:
                 "filename": c["filename"],
                 "page_number": c["page_number"],
                 "document_id": c["document_id"],
+                "chunk_index": c.get("chunk_index",0),
             }
             for c in chunks
         ]
@@ -308,7 +311,8 @@ class Workspace:
                 self._index_cache = (key, hybrid, count)
         setup_seconds = time.perf_counter() - start
         routed = None
-        if retrieval in {"adaptive", "research"}:
+        advanced_stats = {}
+        if retrieval in {"adaptive", "research", "advanced"}:
             if self.reranker is None:
                 self.reranker = CrossEncoderReranker()
             router = AdaptiveRetrievalRouter(
@@ -326,6 +330,12 @@ class Workspace:
                 router.reranker = None
                 routed = router.route_and_retrieve(question)
             evidence = routed.results
+            if retrieval == "advanced":
+                from .advanced_retrieval import retrieve
+                from .auto import resources
+                candidate_reranker = None if any(resources().values()) else router.reranker
+                evidence, advanced_stats = retrieve(question, hybrid, evidence, reranker=candidate_reranker)
+                routed = replace(routed, results=evidence, reranking_executed=routed.reranking_executed or advanced_stats["advanced_reranked"])
             if retrieval == "research":
                 # Check adaptive hits against a separate hybrid search, keeping citation order stable.
                 extra = hybrid.retrieve(question, final_top_k=5)
@@ -347,6 +357,7 @@ class Workspace:
             index_cache_hit=hit, indexed_chunks=count,
             index_setup_seconds=round(setup_seconds, 6),
             total_retrieval_seconds=round(time.perf_counter() - start, 6),
+            **advanced_stats,
         )
         return evidence, routed
 

@@ -216,3 +216,8 @@ header{display:flex;align-items:center;gap:4px}#find-chat{margin-left:auto}
 #learn-import-list{max-height:260px;overflow:auto}
 .learning-version{border-bottom:1px solid #8885;padding:10px 0}
 .learning-version p{overflow-wrap:anywhere}
+#evaluation-models{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+#evaluation-models label{display:flex;align-items:center;gap:4px}
+#evaluation-progress{width:100%;margin:12px 0}
+.evaluation-category{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0}
+#evaluation-results>details{padding:10px;border:1px solid #8885;border-radius:10px;margin:10px 0;overflow-wrap:anywhere}

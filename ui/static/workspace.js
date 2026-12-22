@@ -38,7 +38,7 @@ function enqueue(body){
       if(body.model==='atlas-personal')return notice('Select an Ollama model for PDF research.');
       Object.assign(body,{task:'qa',verify:true,retrieval:'adaptive',mode:'single',research:true});
     }else{
-      if(['thinking','agents'].includes(depth)&&(body.model==='atlas-personal'||body.mode==='compare'))
+      if(['thinking','agents','adaptive'].includes(depth)&&(body.model==='atlas-personal'||body.mode==='compare'))
         return notice('Thinking and Agents require ATLAS Auto or a single Ollama model.');
       body.depth=depth;
       if(depth==='agents')body.agent_role=$('agent-role').value;

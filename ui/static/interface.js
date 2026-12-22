@@ -18,6 +18,18 @@ function decorateMessage(msg,tools,chat,entry){
   info.append(el('small',r.reliability.basis));
   if(r.reliability.reviewer)info.append(el('p','Reviewer: '+modelLabel(r.reliability.reviewer)));
  }
+ if(r.reasoning){
+  const plan=r.reasoning,detail=el('details');detail.append(el('summary','Adaptive reasoning · '+plan.effort),el('p',plan.reason),el('p',plan.consensus));
+  if(plan.benchmark)detail.append(el('p','Recent suite: '+plan.benchmark.passed+'/'+plan.benchmark.total+' exact matches ('+plan.benchmark.suite+'). This is not confidence in this answer.'));
+  if(plan.alternative_answer)detail.append(el('p','Independent answer · '+modelLabel(plan.comparison_model)),formattedReply(plan.alternative_answer));
+  msg.append(detail);
+ }
+ if(r.fact_audit){
+  const audit=el('details');audit.append(el('summary','Fact checks · '+r.fact_audit.status.replaceAll('_',' ')),el('small',r.fact_audit.basis));
+  for(const check of r.fact_audit.checks||[])audit.append(el('p',check.status+' · '+check.detail));
+  if(r.fact_audit.status==='needs_attention')audit.open=true;
+  msg.append(audit);
+ }
  if(r.model_attempts?.length>1)info.append(el('p','Attempted models: '+r.model_attempts.map(modelLabel).join(' → ')));
  if(r.agent_workflow){
   const workflow=el('details',undefined,'agent-workflow');workflow.open=true;
@@ -38,7 +50,7 @@ async function navigation(mode='commands'){
  if(document.querySelector('dialog[open]'))return;
  stopVoice();const epoch=++navigationEpoch,dialog=$('navigator');$('nav-title').textContent=mode==='saved'?'Saved and pinned replies':mode==='projects'?'Projects':'Commands';
  $('nav-search').value='';$('nav-list').textContent='Loading…';dialog.showModal();$('nav-search').focus();
- const commands=[['New chat',()=>$('clear').click()],['Code Studio',()=>$('open-studio').click()],['Voice assistant',()=>miniVoice(true)],['Documents',()=>panel('library')],['Preferences',()=>$('preferences').click()],['New project',()=>editProject()],['All conversations',()=>chooseProject('')],['Split conversation',()=>openSplitPicker()],['Preview latest reply',()=>previewLatest()],['Privacy and recovery',()=>toolPage('privacy')]];
+ const commands=[['New chat',()=>$('clear').click()],['Code Studio',()=>$('open-studio').click()],['Voice assistant',()=>miniVoice(true)],['Documents',()=>panel('library')],['Preferences',()=>$('preferences').click()],['New project',()=>editProject()],['All conversations',()=>chooseProject('')],['Split conversation',()=>openSplitPicker()],['Preview latest reply',()=>previewLatest()],['Privacy and recovery',()=>toolPage('privacy')],['Model evaluation',()=>toolPage('evaluation')]];
  let rows=mode==='saved'?[]:mode==='projects'?[commands[5],commands[6]]:[...commands];
  function draw(){const term=$('nav-search').value.toLowerCase();$('nav-list').replaceChildren();for(const [label,fn]of rows.filter(x=>x[0].toLowerCase().includes(term)).slice(0,100)){
  const button=action(label,()=>{

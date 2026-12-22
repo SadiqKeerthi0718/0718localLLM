@@ -1,6 +1,6 @@
 'use strict';
 
-const sections=['memory','studio','monitor','learning','computer','privacy'];
+const sections=['memory','studio','monitor','learning','computer','privacy','evaluation'];
 function memoryIndicator(){
   $('open-tools').textContent=(atlasStorage.getItem('atlas.memory.on')==='true'?'Memory on':'Memory')+' · Diagnostics';
 }
@@ -15,6 +15,7 @@ function toolPage(id){
   if(id==='learning')loadLearning();
   if(id==='computer')loadComputer();
   if(id==='privacy')loadPrivacy();
+  if(id==='evaluation')loadEvaluation();
   if(id==='monitor'){updateMonitor();monitorTimer=setInterval(updateMonitor,3000);}
   if(id==='memory'){
     const scope=$('scope').value;

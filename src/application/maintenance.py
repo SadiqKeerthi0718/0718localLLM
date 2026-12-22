@@ -96,6 +96,9 @@ class Maintenance:
             for path in [state/"learning/review.json", state/"tool-policy.json"]:
                 if path.is_file() and not path.is_symlink():
                     files.append(path)
+            evaluation = state/"evaluation"
+            if evaluation.is_dir():
+                files.extend(p for p in evaluation.glob("run-*.json") if p.is_file() and not p.is_symlink() and re.fullmatch(r"run-[a-f0-9]{32}\.json",p.name))
             learning = state/"learning"
             if learning.is_dir():
                 for run in learning.glob("run-*"):

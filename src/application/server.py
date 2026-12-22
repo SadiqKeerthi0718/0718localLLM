@@ -89,6 +89,13 @@ class Jobs:
                     stream.check()
                     if isinstance(result, dict) and result.get("task_type"):
                         from .reliability import assessment
+                        from .fact_checks import audit
+                        result["fact_audit"] = audit(result)
+                        if result["fact_audit"]["status"] == "needs_attention":
+                            check = result.get("reliability") or assessment(result)
+                            check["status"] = "needs_attention"
+                            check["flags"] = [*check.get("flags",[]), "Deterministic fact checks flagged details for review"]
+                            result["reliability"] = check
                         if "reliability" not in result:
                             result["reliability"] = assessment(result)
                         result = dict(result, performance={"seconds": round(time.monotonic()-started,2),
@@ -256,7 +263,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/learning":
                 return self.send(200, self.server.learning.status())
             if path == "/api/desktop":
-                return self.send(200, {"application":"ATLAS","protocol":11,"build":"phase30"})
+                return self.send(200, {"application":"ATLAS","protocol":11,"build":"phase35"})
             if path == "/learning.js":
                 return self.send(200, (ROOT/"ui/static/learning.js").read_bytes(), "text/javascript")
             if path == "/api/diagnostics":
@@ -270,6 +277,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, (ROOT / "ui/static/memory.js").read_bytes(), "text/javascript")
             if path == "/workspace.js":
                 return self.send(200, (ROOT / "ui/static/workspace.js").read_bytes(), "text/javascript")
+            if path == "/evaluation.js":
+                return self.send(200, (ROOT/"ui/static/evaluation.js").read_bytes(), "text/javascript")
+            if path == "/api/evaluation":
+                return self.send(200,self.server.workspace.evaluation.status())
             if path == "/privacy.js":
                 return self.send(200, (ROOT/"ui/static/privacy.js").read_bytes(), "text/javascript")
             if path == "/workbench.js":
@@ -370,7 +381,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.trusted():
             return self.send(403, {"error": "Local origin required."})
         parsed = urlsplit(self.path)
-        allowed_paths = {"/api/privacy", "/api/maintenance", "/api/vault-backup", "/api/computer", "/api/memory-search", "/api/model-feedback", "/api/vision", "/api/discard", "/api/learning", "/api/studio", "/api/preload", "/api/cancel", "/api/voice", "/api/documents", "/api/chat", "/api/delete",
+        allowed_paths = {"/api/evaluation", "/api/privacy", "/api/maintenance", "/api/vault-backup", "/api/computer", "/api/memory-search", "/api/model-feedback", "/api/vision", "/api/discard", "/api/learning", "/api/studio", "/api/preload", "/api/cancel", "/api/voice", "/api/documents", "/api/chat", "/api/delete",
                          "/api/tasks", "/api/artifacts", "/api/calculate",
                          "/api/connections/launch", "/api/connections/whatsapp/draft"}
         if parsed.path not in allowed_paths:
@@ -401,6 +412,22 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.loads(body)
                 if not isinstance(data, dict):
                     raise ValueError("Expected a JSON object.")
+                if parsed.path == "/api/evaluation":
+                    models=data.get("models")
+                    learning=getattr(self.server,"learning",None)
+                    available=self.server.workspace.health()["models"]
+                    if learning and learning.data().get("active"):
+                        available=[*available,"atlas-personal"]
+                    if not isinstance(models,list) or not 1<=len(models)<=3 or not all(isinstance(m,str) and m in available for m in models) or len(set(models))!=len(models):
+                        raise ValueError("Choose one to three installed evaluation models.")
+                    if learning and learning.running:
+                        raise AppError("Finish training before evaluating models.")
+                    if self.server.workspace.evaluation.progress:
+                        raise AppError("Evaluation is already running.")
+                    if type(data.get("full",False)) is not bool:
+                        raise ValueError("Choose a valid evaluation suite.")
+                    job=self.server.jobs.submit(self.server.workspace.evaluation.run,self.server.workspace,learning,models,data.get("full",False),priority="low")
+                    return self.send(202,{"job_id":job})
                 if parsed.path == "/api/privacy":
                     if self.headers.get("X-Atlas-Privacy") != "1":
                         return self.send(403, {"error":"Use the local Privacy panel."})
@@ -564,9 +591,9 @@ class Handler(BaseHTTPRequestHandler):
                             from src.application.dictionary import INDEX, requested_term, context_term
                             fast = INDEX.is_file() and bool(requested_term(question)) and not context_term(question)
                             depth = data.get("depth", "instant")
-                            if depth not in ("instant", "thinking", "agents"):
+                            if depth not in ("instant", "thinking", "agents", "adaptive"):
                                 raise ValueError("Unknown response mode.")
-                            if depth in ("thinking", "agents") and (model == "atlas-personal" or data.get("mode") == "compare"):
+                            if depth in ("thinking", "agents", "adaptive") and (model == "atlas-personal" or data.get("mode") == "compare"):
                                 raise ValueError("For Thinking or Agents, select a single Ollama model or ATLAS Auto.")
                             from . import symbolic
                             from .tasks import resolve_task
@@ -615,7 +642,7 @@ class Handler(BaseHTTPRequestHandler):
                                 args = [self.server.workspace, question.strip(), model, raw_turns,
                                         data.get("economy") is True, depth, bank,
                                         {k: data[k] for k in ("memory", "recap") if k in data}]
-                            elif depth == "thinking" or data.get("economy") is True:
+                            elif depth in ("thinking", "adaptive") or data.get("economy") is True:
                                 args.extend([data.get("economy") is True, depth])
                             job_id = self.server.jobs.submit(chat, *args, quick=fast, request_id=request_id, priority=priority)
                             return self.send(202, {"job_id": job_id})
@@ -637,10 +664,10 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Select between 1 and 20 indexed documents.")
                     if not isinstance(verify, bool) or not isinstance(model, str) or len(model) > 200:
                         raise ValueError("Select a local model and a valid verification setting.")
-                    if retrieval not in {"hybrid", "adaptive"}:
+                    if retrieval not in {"hybrid", "adaptive", "advanced"}:
                         raise ValueError("Unknown retrieval mode.")
                     if data.get("research") is True and task_type == "qa":
-                        retrieval, verify = "research", True
+                        retrieval, verify = "advanced", True
                     mode = data.get("mode", "single")
                     large = data.get("large_model")
                     if mode not in {"single", "auto", "review", "compare"}:

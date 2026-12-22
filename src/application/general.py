@@ -66,6 +66,19 @@ def chat(workspace, question, model, turns, economy=False, depth="instant"):
     observations = getattr(workspace, "model_observations", None)
     stats = resources()
     automatic = model == "atlas-auto"
+    adaptive = depth == "adaptive"
+    reasoning = None
+    if adaptive:
+        from .intelligence import effort
+        chosen, explanation = effort(question, turns[1:-1], economy or any(stats.values()))
+        if chosen=="consensus" and not automatic:
+            chosen,explanation="review","Manual model selected; bounded same-model review"
+        reasoning = dict(effort=chosen, reason=explanation, consensus="not requested")
+        if chosen == "clarify":
+            return dict(answer="Could you share what you want me to explain, solve or fix?", task_type="general", model_name="ATLAS", reasoning=reasoning)
+        depth = "instant" if chosen=="direct" else "thinking"
+        if chosen != "direct":
+            turns = [dict(role="system",content=turns[0]["content"]+"\nBreak the request into concise, checkable steps. State assumptions and verify the final result where possible."),*turns[1:]]
     reason = None
     if automatic:
         model, reason = plan(question, models, economy, depth, stats)
@@ -127,9 +140,30 @@ def chat(workspace, question, model, turns, economy=False, depth="instant"):
             if candidate == candidates[-1]:
                 raise
             reason = f"Fallback after {candidate} failed"
+    from .fact_checks import audit
     initial_flags = response_flags(response)
+    arithmetic_flags = audit(response)["status"] == "needs_attention"
     review_status, reviewer = None, None
-    if depth == "thinking" or initial_flags:
+    if adaptive and reasoning["effort"]=="consensus" and automatic and not conserve:
+        from .intelligence import compare_answers
+        alternate = next((m for m in (INSTRUCT_MODEL,SMALL,LARGE) if m in models and m!=model),None)
+        if not alternate:
+            reasoning["consensus"]="No different installed model available"
+        if alternate:
+            try:
+                independently=attempt(alternate,turns,"Independent reasoning")
+                reasoning["consensus"]=compare_answers(response["answer"],independently["answer"])
+                reasoning["comparison_model"]=alternate
+                reasoning["alternative_answer"]=independently["answer"][:6000]
+                if reasoning["consensus"]=="exact agreement" and not arithmetic_flags:
+                    review_status,reviewer="completed",alternate
+                else:
+                    # Preserve both responses; a later review cannot prove which is correct.
+                    initial_flags.append("Independent model returned a different answer")
+            except AppError:
+                if current.get():current.get().check()
+                reasoning["consensus"]="independent response unavailable"
+    if (depth == "thinking" or initial_flags or arithmetic_flags) and review_status!="completed":
         review = [*turns, dict(role="assistant", content=response["answer"]),
                   dict(role="user", content="Review the draft for the latest request, quoted here: "
                        + json.dumps(question, ensure_ascii=False)
@@ -157,6 +191,14 @@ def chat(workspace, question, model, turns, economy=False, depth="instant"):
             review_status = "unavailable"
             response["review"] = "Review unavailable · showing draft"
     response["reliability"] = assessment(response, review_status, reviewer)
+    if reasoning:
+        if hasattr(workspace,"evaluation"):
+            measured=workspace.evaluation.latest_model(response.get("model_name",model))
+            if measured:reasoning["benchmark"]=measured
+        response["reasoning"]=reasoning
+        if reasoning["consensus"].startswith("different"):
+            response["reliability"]["status"]="needs_attention"
+            response["reliability"]["flags"].append("Independent model answers differ; inspect the comparison.")
     response["model_attempts"] = attempted
     if reference:
         response["answer"] += "\n\n" + reference.rsplit("\n\n", 1)[-1]

@@ -98,7 +98,7 @@ launch_ok=false
 open "$app" || open "$app" || true
 for i in {1..240}; do
   reply="$(curl -fsS --max-time 1 http://127.0.0.1:8765/api/desktop 2>/dev/null || true)"
-  if [[ "$reply" == *'"application": "ATLAS"'* ]] && { [[ "$mode" == "--rollback" ]] || [[ "$reply" == *'"build": "phase30"'* ]]; }; then
+  if [[ "$reply" == *'"application": "ATLAS"'* ]] && { [[ "$mode" == "--rollback" ]] || [[ "$reply" == *'"build": "phase35"'* ]]; }; then
     launch_ok=true;break
   fi
   sleep 1

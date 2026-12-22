@@ -242,6 +242,7 @@ function renderAnswer(container, result) {
       's · retrieval total ' + perf.total_retrieval_seconds + 's' +
       (perf.request_seconds == null ? '' : ' · request ' + perf.request_seconds +
        's · Python RSS ' + perf.rss_start_mb + ' → ' + perf.rss_end_mb + ' MiB')));
+    if(perf.queries!=null)details.append(el('p',perf.queries+' queries · '+perf.pages+' source pages · '+perf.expanded_neighbors+' page-context passages · '+(perf.advanced_reranked?'fused candidates reranked':'rank fusion')));
     const peak = perf.sampled_peak_mib;
     if (peak) details.append(el('p', 'Sampled peak RSS · Python ' + peak.python +
       ' MiB · local Ollama ' + peak.ollama + ' MiB · combined ' + peak.combined +
