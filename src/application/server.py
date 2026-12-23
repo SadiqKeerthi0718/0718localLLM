@@ -332,6 +332,8 @@ class Handler(BaseHTTPRequestHandler):
                 if getattr(self.server, "learning", None):
                     health["personal"] = bool(self.server.learning.data()["active"])
                 return self.send(200, health)
+            if path == "/api/knowledge":
+                return self.send(200, self.server.workspace.knowledge.status())
             if path == "/api/documents":
                 return self.send(200, {"documents": self.server.workspace.documents()})
             if path.startswith("/api/jobs/"):
@@ -570,6 +572,12 @@ class Handler(BaseHTTPRequestHandler):
                         if task_type == "dictionary":
                             from src.application.dictionary import result
                             job_id = self.server.jobs.submit(result, question.strip(), quick=True, request_id=request_id, priority=priority)
+                            return self.send(202, {"job_id": job_id})
+                        if task_type == "wikipedia":
+                            if not isinstance(model, str) or not model:
+                                raise ValueError("Select a local model for offline Wikipedia.")
+                            job_id = self.server.jobs.submit(self.server.workspace.knowledge.answer,
+                                self.server.workspace, question.strip(), model, request_id=request_id, priority=priority)
                             return self.send(202, {"job_id": job_id})
                         if task_type == "general":
                             from src.application.general import chat, messages

@@ -1,6 +1,7 @@
 'use strict';
 const attachedImages=[];
 let visionEpoch=0;
+let cameraStream=null;
 const imageDefaults={
   analyze:'Describe what is visible in each image.',
   ocr:'Extract the visible text.',
@@ -57,6 +58,23 @@ function drawVision(){
 function clearVision(){
   visionEpoch++;attachedImages.length=0;state.loadingImages=false;
   $('vision-mode').value='analyze';drawVision();
+}
+function closeCamera(){
+  if(cameraStream){cameraStream.getTracks().forEach(track=>track.stop());cameraStream=null;}
+  const dialog=$('camera-dialog');if(dialog?.open)dialog.close();$('camera-video').srcObject=null;
+}
+async function openCamera(){
+  if(attachedImages.length>=3)return notice('Remove an image before taking another photo.');
+  if(!navigator.mediaDevices?.getUserMedia)return notice('Camera access is unavailable in this browser.');
+  try{
+    cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+    $('camera-video').srcObject=cameraStream;$('camera-status').textContent='Position the subject, then take a photo.';$('camera-dialog').showModal();
+  }catch(error){closeCamera();notice(error.name==='NotAllowedError'?'Camera permission was denied. Enable it in browser settings and try again.':'Unable to start the camera.');}
+}
+async function captureCamera(){
+  const video=$('camera-video');if(!cameraStream||!video.videoWidth)return notice('The camera is not ready yet.');
+  const canvas=$('camera-canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.getContext('2d').drawImage(video,0,0);
+  canvas.toBlob(async blob=>{if(blob){closeCamera();await attachVision([new File([blob],'camera-photo.jpg',{type:'image/jpeg',lastModified:Date.now()})]);}},'image/jpeg',.9);
 }
 async function normalizeImage(file){
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||!file.size||file.size>12*1024*1024)
@@ -128,6 +146,8 @@ function renderVision(container,result){
   }
 }
 $('attach-image').onclick=()=>$('vision-files').click();
+$('open-camera').onclick=()=>openCamera();$('capture-camera').onclick=()=>captureCamera();$('close-camera').onclick=()=>closeCamera();
+$('camera-dialog').addEventListener('cancel',closeCamera);$('camera-dialog').addEventListener('close',()=>{if(cameraStream)closeCamera();});
 $('vision-files').onchange=e=>{const files=[...e.target.files];e.target.value='';attachVision(files);};
 $('vision-mode').onchange=sync;
 $('question').addEventListener('paste',e=>{

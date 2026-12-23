@@ -41,7 +41,7 @@ function sync() {
   $('depth').hidden=!general();
   if(!general())$('depth').value='instant';
   $('agent-role').hidden=!general()||$('depth').value!=='agents';
-  $('send').disabled = state.busy || (!['code', 'edit', 'app', 'general', 'dictionary', 'math', 'web'].includes($('task').value) && !state.selected.size) || (!['app','dictionary','sources','math','web'].includes($('task').value) && (!state.online || !$('model').value));
+  $('send').disabled = state.busy || (!['code', 'edit', 'app', 'general', 'dictionary', 'wikipedia', 'math', 'web'].includes($('task').value) && !state.selected.size) || (!['app','dictionary','wikipedia','sources','math','web'].includes($('task').value) && (!state.online || !$('model').value));
   const personal=$('model').querySelector('option[value="atlas-personal"]');
   if(personal){
     personal.disabled=!general()||$('mode').value==='compare';
@@ -366,7 +366,7 @@ $('ask-form').addEventListener('submit', event => {
     $('library').open=true;
     return notice('Select at least one PDF in Documents for Research.');
   }
-  if (!question || (!['code', 'edit', 'app', 'general', 'dictionary', 'math', 'web'].includes($('task').value) && !state.selected.size) || (!['app','dictionary','sources','math','web'].includes($('task').value) && !state.online)) return;
+  if (!question || (!['code', 'edit', 'app', 'general', 'dictionary', 'wikipedia', 'math', 'web'].includes($('task').value) && !state.selected.size) || (!['app','dictionary','wikipedia','sources','math','web'].includes($('task').value) && !state.online)) return;
   if ($('task').value === 'edit' && !state.editing) return notice('Load a saved output before asking for an edit.');
   if (!state.busy) enqueue({task:$('task').value,artifact_id:state.editing?.id||null,
     expected_revision:state.editing?.revision||null,question,document_ids:[...state.selected],

@@ -60,6 +60,8 @@ class Workspace:
         self.maintenance = Maintenance(self)
         from .evaluation import Evaluation
         self.evaluation = Evaluation(self.state)
+        from .wikipedia import LocalKnowledge
+        self.knowledge = LocalKnowledge(self.state)
         self.chat_rates = {}
         from .reliability import ModelObservations
         self.model_observations = ModelObservations()

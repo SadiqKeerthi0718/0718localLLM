@@ -1,0 +1,62 @@
+"""Small local Wikipedia-style knowledge index for offline retrieval."""
+from __future__ import annotations
+import json, re
+import sqlite3
+from pathlib import Path
+from collections import Counter
+
+WORD = re.compile(r"[\w']+", re.UNICODE)
+
+class LocalKnowledge:
+    def __init__(self, state):
+        self.path = Path(state) / "knowledge" / "wikipedia.jsonl"
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+
+    def status(self):
+        pages = 0
+        if self.path.exists():
+            with self.path.open(encoding="utf-8") as f:
+                pages = sum(1 for _ in f)
+        dump = self.path.parent / "enwiki-latest-pages-articles-multistream.xml.bz2"
+        total = 27131096080
+        size = dump.stat().st_size if dump.exists() else 0
+        return {"installed": self.path.exists(), "pages": pages, "path": str(self.path),
+                "download": {"active": size < total and size > 0, "bytes": size, "total": total,
+                              "complete": size >= total}}
+
+    def search(self, query, limit=5):
+        db_path = self.path.with_suffix('.sqlite3')
+        if db_path.exists():
+            terms = [term for term in WORD.findall(query.lower()) if len(term) > 1]
+            if terms:
+                match = ' OR '.join('"'+term.replace('"','')+'"' for term in terms)
+                try:
+                    with sqlite3.connect(db_path) as db:
+                        rows = db.execute("SELECT title,text,url FROM articles WHERE rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ? ORDER BY bm25(articles_fts) LIMIT ?)", (match, limit)).fetchall()
+                    return [{"title":title,"text":text[:2400],"url":url} for title,text,url in rows]
+                except sqlite3.Error:
+                    pass
+        terms = Counter(WORD.findall(query.lower()))
+        hits = []
+        if not terms or not self.path.exists(): return hits
+        with self.path.open(encoding="utf-8") as f:
+            for line in f:
+                try: row = json.loads(line)
+                except (ValueError, TypeError): continue
+                title, text = str(row.get("title", "")), str(row.get("text", ""))
+                hay = (title + " " + text).lower()
+                score = sum(hay.count(term) * weight for term, weight in terms.items())
+                if score: hits.append((score, {"title": title, "text": text[:2400], "url": row.get("url")}))
+        hits.sort(key=lambda item: item[0], reverse=True)
+        return [item for _, item in hits[:limit]]
+
+    def answer(self, workspace, question, model):
+        from .general import generate
+        hits = self.search(question)
+        if not hits: return {"answer": "I could not find a relevant article in the offline Wikipedia collection.", "model_name": "Offline Wikipedia", "sources": []}
+        context = "\n\n".join(f"[W{i}] {h['title']}\n{h['text']}" for i, h in enumerate(hits, 1))
+        turns = [{"role":"system","content":"Answer only from the supplied offline Wikipedia excerpts. Cite claims with [W1], [W2]. If the excerpts do not support the answer, say that clearly."},{"role":"user","content":question+"\n\nOffline excerpts:\n"+context}]
+        result = generate(workspace, model, turns, True, "Wikipedia", question, "instant")
+        result["model_name"] = "Offline Wikipedia · " + model
+        result["sources"] = [{"label":f"[W{i}]", "title":h["title"], "url":h.get("url")} for i,h in enumerate(hits,1)]
+        return result

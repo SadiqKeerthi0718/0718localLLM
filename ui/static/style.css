@@ -167,6 +167,28 @@ header{display:flex;align-items:center;gap:4px}#find-chat{margin-left:auto}
 #vision-images>div{position:relative;width:88px;max-width:30%;text-align:center}
 #vision-images img{display:block;object-fit:contain;background:#8882;border-radius:10px;width:100%;height:60px}
 #vision-images button{position:absolute;right:0;top:0;background:#242424;color:#fff;border:1px solid #aaa;border-radius:50%;width:24px;height:24px;padding:0}
+.camera-card{border:0;background:var(--panel,#202124);color:inherit;border-radius:18px;padding:18px;max-width:min(92vw,620px)}
+#camera-dialog{border:0;padding:0;background:transparent;color:inherit}
+#camera-dialog::backdrop{background:#000b;backdrop-filter:blur(4px)}
+#camera-video{display:block;width:100%;max-height:65vh;object-fit:contain;background:#000;border-radius:12px}
+.camera-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.network-pill{border:1px solid #ffffff2b;border-radius:999px;padding:7px 12px;background:#ffffff0d;color:inherit;font-size:12px}
+.network-pill.connected{border-color:#55c98a88;background:#55c98a1c;color:#a8efc3}
+#wiki-download-card{margin:10px 8px;padding:10px 12px;border:1px solid #3975da55;border-radius:12px;background:#3975da12;display:grid;gap:5px;font-size:12px}
+#wiki-download-card strong{font-size:13px;color:#dbe8ff}
+#wiki-download-card span{color:#9fc0ff}
+#wiki-download-card progress{width:100%;height:7px;accent-color:#3975da}
+#wiki-download-card small{color:#9da8b8;line-height:1.35}
+header{gap:8px}
+header #network-mode{margin-left:auto}
+header #network-mode~#theme{margin-left:0}
+#options{color:#d8e5ff}
+.composer-area{max-width:780px}
+.composer-area .response-controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.composer-area .response-controls select{max-width:180px}
+.voice-settings{margin-top:10px;color:var(--muted,#aaa)}
+.voice-settings:not([open]){border:0}
+@media(min-width:1000px){#extras:not([open]){display:block}#extras:not([open])>summary{display:none}#extras:not([open])>#research,#extras:not([open])>.saved-work,#extras:not([open])>.app-connections,#extras:not([open])>#open-learning,#extras:not([open])>#editor-toggle{display:none}}
 .image-evidence{padding:8px 12px;margin:6px 0;border:1px solid #8884;border-radius:12px;font-size:13px}
 .image-evidence summary{cursor:pointer}
 .vision-transcript,.image-evidence pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}

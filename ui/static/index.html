@@ -45,12 +45,14 @@
 <small>Up to 3 images · Queued locally. Text and descriptions stay in chat.</small></div>
 <div class="response-controls">
 <button id="attach-image" aria-label="Attach image" type="button" title="Attach, paste or drop up to three images">Image</button>
+<button id="open-camera" aria-label="Use camera" type="button" title="Take a photo with the camera">Camera</button>
 <input id="vision-files" type="file" multiple hidden accept="image/jpeg,image/png,image/webp">
 <select id="depth" aria-label="Response mode" title="Thinking reviews a draft, with a second model in Auto when resources permit. Research checks selected PDFs.">
 <option value="instant">Instant</option><option value="thinking">Thinking</option><option value="adaptive">Adaptive reasoning</option><option value="agents">Agents · Advanced reasoning</option><option value="research">Research · PDFs</option><option value="web">Web research · online</option></select>
 <select id="agent-role" aria-label="Select specialist agent" hidden><option value="auto">Auto agent</option><option value="math">Mathematics</option><option value="coding">Coding</option><option value="document">Document analysis</option><option value="research">Research</option><option value="planning">Planning</option><option value="verification">Verification</option></select>
 <select id="priority" aria-label="Queue priority"><option value="normal">Normal priority</option><option value="high">High priority</option><option value="low">Background</option></select>
 </div>
+<dialog id="camera-dialog" aria-labelledby="camera-title"><form method="dialog" class="camera-card"><h2 id="camera-title">Camera</h2><video id="camera-video" autoplay playsinline muted></video><canvas id="camera-canvas" hidden></canvas><p id="camera-status" class="muted small">Allow camera access to take a photo.</p><div class="camera-actions"><button type="button" id="capture-camera">Take photo</button><button type="button" id="close-camera">Close</button></div></form></dialog>
 <div id="queue" hidden aria-label="Request queue"></div><form id="ask-form">
 <button id="add" type="button" aria-label="Add or select documents">+</button>
 <textarea id="question" maxlength="2000" rows="1" placeholder="Ask ATLAS" aria-label="Ask ATLAS" required></textarea>
