@@ -13,10 +13,12 @@ class LocalKnowledge:
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
     def status(self):
+        checkpoint = self.path.parent / "wikipedia-filtration.checkpoint.json"
         pages = 0
-        if self.path.exists():
-            with self.path.open(encoding="utf-8") as f:
-                pages = sum(1 for _ in f)
+        try:
+            pages = int(json.loads(checkpoint.read_text()).get("articles", 0))
+        except (OSError, ValueError, TypeError):
+            pass
         dump = self.path.parent / "enwiki-latest-pages-articles-multistream.xml.bz2"
         total = 27131096080
         size = dump.stat().st_size if dump.exists() else 0
@@ -32,8 +34,9 @@ class LocalKnowledge:
                 match = ' OR '.join('"'+term.replace('"','')+'"' for term in terms)
                 try:
                     with sqlite3.connect(db_path) as db:
-                        rows = db.execute("SELECT title,text,url FROM articles WHERE title NOT LIKE 'Template:%' AND title NOT LIKE 'Category:%' AND title NOT LIKE 'Wikipedia:%' AND title NOT LIKE 'Portal:%' AND rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ? ORDER BY bm25(articles_fts) LIMIT ?)", (match, limit * 3)).fetchall()[:limit]
-                    return [{"title":title,"text":text[:2400],"url":url} for title,text,url in rows]
+                        phrase = query.strip().lower().replace("'", "''")
+                        rows = db.execute("SELECT a.title,a.text,a.url FROM articles_fts JOIN articles a ON a.id=articles_fts.rowid WHERE articles_fts MATCH ? AND a.title NOT LIKE 'Template:%' AND a.title NOT LIKE 'Category:%' AND a.title NOT LIKE 'Wikipedia:%' AND a.title NOT LIKE 'Portal:%' ORDER BY CASE WHEN lower(a.title)=? THEN -1000 WHEN lower(a.title) LIKE '%'||?||'%' THEN -100 ELSE 0 END, bm25(articles_fts,5.0,1.0) LIMIT ?", (match, phrase, phrase, limit)).fetchall()
+                        return [{"title":title,"text":text[:2400],"url":url} for title,text,url in rows]
                 except sqlite3.Error:
                     pass
         terms = Counter(WORD.findall(query.lower()))
