@@ -32,7 +32,7 @@ class LocalKnowledge:
                 match = ' OR '.join('"'+term.replace('"','')+'"' for term in terms)
                 try:
                     with sqlite3.connect(db_path) as db:
-                        rows = db.execute("SELECT title,text,url FROM articles WHERE rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ? ORDER BY bm25(articles_fts) LIMIT ?)", (match, limit)).fetchall()
+                        rows = db.execute("SELECT title,text,url FROM articles WHERE title NOT LIKE 'Template:%' AND title NOT LIKE 'Category:%' AND title NOT LIKE 'Wikipedia:%' AND title NOT LIKE 'Portal:%' AND rowid IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ? ORDER BY bm25(articles_fts) LIMIT ?)", (match, limit * 3)).fetchall()[:limit]
                     return [{"title":title,"text":text[:2400],"url":url} for title,text,url in rows]
                 except sqlite3.Error:
                     pass
