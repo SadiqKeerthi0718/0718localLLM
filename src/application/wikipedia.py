@@ -12,6 +12,14 @@ class LocalKnowledge:
         self.path = Path(state) / "knowledge" / "wikipedia.jsonl"
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
+    @staticmethod
+    def _snippet(text, terms, width=2400):
+        text = str(text)
+        lower = text.lower()
+        positions = [lower.find(term) for term in terms if lower.find(term) >= 0]
+        start = max(0, (min(positions) if positions else 0) - 500)
+        return text[start:start + width]
+
     def status(self):
         checkpoint = self.path.parent / "wikipedia-filtration.checkpoint.json"
         pages = 0
@@ -35,8 +43,8 @@ class LocalKnowledge:
                 try:
                     with sqlite3.connect(db_path) as db:
                         phrase = query.strip().lower().replace("'", "''")
-                        rows = db.execute("SELECT a.title,a.text,a.url FROM articles_fts JOIN articles a ON a.id=articles_fts.rowid WHERE articles_fts MATCH ? AND a.title NOT LIKE 'Template:%' AND a.title NOT LIKE 'Category:%' AND a.title NOT LIKE 'Wikipedia:%' AND a.title NOT LIKE 'Portal:%' ORDER BY CASE WHEN lower(a.title)=? THEN -1000 WHEN lower(a.title) LIKE '%'||?||'%' THEN -100 ELSE 0 END, bm25(articles_fts,5.0,1.0) LIMIT ?", (match, phrase, phrase, limit)).fetchall()
-                        return [{"title":title,"text":text[:2400],"url":url} for title,text,url in rows]
+                        rows = db.execute("SELECT a.title,a.text,a.url FROM articles_fts JOIN articles a ON a.id=articles_fts.rowid WHERE articles_fts MATCH ? AND a.title NOT LIKE 'Template:%' AND a.title NOT LIKE 'Category:%' AND a.title NOT LIKE 'Wikipedia:%' AND a.title NOT LIKE 'Portal:%' AND a.title NOT LIKE 'File:%' ORDER BY CASE WHEN lower(a.title)=? THEN -1000 WHEN lower(a.title) LIKE '%'||?||'%' THEN -100 ELSE 0 END, bm25(articles_fts,5.0,1.0) LIMIT ?", (match, phrase, phrase, limit)).fetchall()
+                    return [{"title":title,"text":self._snippet(text, terms),"url":url} for title,text,url in rows]
                 except sqlite3.Error:
                     pass
         terms = Counter(WORD.findall(query.lower()))
@@ -51,7 +59,7 @@ class LocalKnowledge:
                 score = sum(hay.count(term) * weight for term, weight in terms.items())
                 if score: hits.append((score, {"title": title, "text": text[:2400], "url": row.get("url")}))
         hits.sort(key=lambda item: item[0], reverse=True)
-        return [item for _, item in hits[:limit]]
+        return [{**item, "text": self._snippet(item["text"], terms)} for _, item in hits[:limit]]
 
     def answer(self, workspace, question, model):
         from .general import generate
