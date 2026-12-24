@@ -35,7 +35,7 @@ class LocalKnowledge:
                               "complete": size >= total}}
 
     def search(self, query, limit=5):
-        db_path = self.path.with_suffix('.sqlite3')
+        db_path = self._database()
         if db_path.exists():
             terms = [term for term in WORD.findall(query.lower()) if len(term) > 1]
             if terms:
@@ -71,3 +71,13 @@ class LocalKnowledge:
         result["model_name"] = "Offline Wikipedia · " + model
         result["sources"] = [{"label":f"[W{i}]", "title":h["title"], "url":h.get("url")} for i,h in enumerate(hits,1)]
         return result
+    def _database(self):
+        merged = self.path.with_name('wikipedia-merged.sqlite3')
+        checkpoint = self.path.parent / 'wikipedia-merged.checkpoint.json'
+        try:
+            if merged.exists() and json.loads(checkpoint.read_text()).get('complete'):
+                return merged
+        except (OSError, ValueError, TypeError):
+            pass
+        return self.path.with_suffix('.sqlite3')
+
