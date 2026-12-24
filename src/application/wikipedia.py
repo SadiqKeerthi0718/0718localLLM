@@ -79,6 +79,17 @@ class LocalKnowledge:
         result["sources"] = [{"label":f"[W{i}]", "title":h["title"], "url":h.get("url")} for i,h in enumerate(hits,1)]
         return result
     def _database(self):
+        v2 = self.path.with_name('wikipedia-merged-v2.sqlite3')
+        if v2.exists():
+            try:
+                with sqlite3.connect(v2) as db:
+                    meta = dict(db.execute('SELECT key,value FROM metadata').fetchall())
+                sources = {'original': self.path, 'category': self.path.parent / 'wikipedia-category.staging.jsonl'}
+                current = {label: {'dev': p.stat().st_dev, 'ino': p.stat().st_ino, 'size': p.stat().st_size, 'mtime_ns': p.stat().st_mtime_ns} for label,p in sources.items()}
+                if meta.get('complete') == '1' and json.loads(meta.get('identities','{}')) == current:
+                    return v2
+            except (OSError, sqlite3.Error, ValueError, TypeError):
+                pass
         merged = self.path.with_name('wikipedia-merged.sqlite3')
         checkpoint = self.path.parent / 'wikipedia-merged.checkpoint.json'
         try:
