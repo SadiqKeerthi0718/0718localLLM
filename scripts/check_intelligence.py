@@ -21,7 +21,8 @@ def check(port,all_models=False):
         for option in page.locator("#evaluation-models input").all():
             option.set_checked(option.get_attribute("value") in ({"qwen3:4b-instruct-2507-q4_K_M","qwen3:4b","qwen3:8b"} if all_models else {"qwen3:4b-instruct-2507-q4_K_M"}))
         page.click("#evaluation-run")
-        expect(page.locator("#evaluation-status")).to_contain_text("Evaluation complete",timeout=240000)
+        # Three local models can take several minutes on a cold 16 GB machine.
+        expect(page.locator("#evaluation-status")).to_contain_text("Evaluation complete",timeout=600000)
         report=page.request.get(origin+"/api/evaluation").json()["reports"][0]
         assert report["complete"] and report["models"][0]["total"]==6
         for model in report["models"]:
