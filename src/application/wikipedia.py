@@ -92,7 +92,8 @@ class LocalKnowledge:
                     meta = dict(db.execute('SELECT key,value FROM metadata').fetchall())
                 sources = {'original': self.path, 'category': self.path.parent / 'wikipedia-category.staging.jsonl'}
                 current = {label: {'dev': p.stat().st_dev, 'ino': p.stat().st_ino, 'size': p.stat().st_size, 'mtime_ns': p.stat().st_mtime_ns} for label,p in sources.items()}
-                if meta.get('complete') == '1' and json.loads(meta.get('identities','{}')) == current:
+                recorded = json.loads(meta.get('identities','{}'))
+                if meta.get('complete') == '1' and all(self._same_source_identity(recorded.get(label, {}), current[label]) for label in current):
                     return v2
             except (OSError, sqlite3.Error, ValueError, TypeError):
                 pass
@@ -104,4 +105,12 @@ class LocalKnowledge:
         except (OSError, ValueError, TypeError):
             pass
         return self.path.with_suffix('.sqlite3')
+
+    @staticmethod
+    def _same_source_identity(recorded, current):
+        if recorded == current:
+            return True
+        # macOS can remount the same volume with a new st_dev after sleep/reboot.
+        keys = ('ino', 'size', 'mtime_ns')
+        return all(recorded.get(key) == current.get(key) for key in keys)
 

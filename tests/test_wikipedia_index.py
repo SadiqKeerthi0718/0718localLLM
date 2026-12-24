@@ -13,3 +13,8 @@ def test_fts_retrieval_prioritizes_exact_title(tmp_path):
 def test_fallback_search_works_without_sqlite(tmp_path):
     folder=tmp_path/'knowledge';folder.mkdir();(folder/'wikipedia.jsonl').write_text(json.dumps({'title':'Mathematics','text':'Study of numbers','url':'u'})+'\n')
     assert LocalKnowledge(tmp_path).search('numbers')[0]['title']=='Mathematics'
+
+def test_source_identity_allows_remount_but_rejects_content_change():
+    same={'dev':1,'ino':2,'size':3,'mtime_ns':4}; remount={'dev':9,'ino':2,'size':3,'mtime_ns':4}; changed={'dev':9,'ino':2,'size':4,'mtime_ns':4}
+    assert LocalKnowledge._same_source_identity(same,remount)
+    assert not LocalKnowledge._same_source_identity(same,changed)

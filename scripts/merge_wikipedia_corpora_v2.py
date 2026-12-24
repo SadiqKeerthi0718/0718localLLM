@@ -46,7 +46,7 @@ def main():
                 db.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES('source',?),('offset',?),('counts',?),('rejected',?),('updated',?)",(str(si),str(src.tell()),json.dumps({**counts,label:processed}),json.dumps(rejected),str(time.time())))
             db.commit()
         counts[label]=processed;offset=0;db.execute('BEGIN');db.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES('source',?),('offset',?),('counts',?),('rejected',?),('updated',?)",(str(si+1),'0',json.dumps(counts),json.dumps(rejected),str(time.time())));db.commit()
-      db.execute("INSERT INTO articles_fts(articles_fts) VALUES('rebuild')");db.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES('count',?),('complete','1'),('updated',?)",(str(db.execute('SELECT count(*) FROM articles').fetchone()[0]),str(time.time())));db.commit()
+      db.execute('CREATE INDEX IF NOT EXISTS idx_articles_title_nocase ON articles(title COLLATE NOCASE)');db.execute("INSERT INTO articles_fts(articles_fts) VALUES('rebuild')");db.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES('count',?),('complete','1'),('updated',?)",(str(db.execute('SELECT count(*) FROM articles').fetchone()[0]),str(time.time())));db.commit()
       db.execute('PRAGMA wal_checkpoint(TRUNCATE)');db.commit();db.close();os.replace(staging,final);print('Published V2',counts,rejected)
     finally:
       try:db.close()
