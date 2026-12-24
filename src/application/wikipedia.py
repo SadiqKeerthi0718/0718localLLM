@@ -6,6 +6,7 @@ from pathlib import Path
 from collections import Counter
 
 WORD = re.compile(r"[\w']+", re.UNICODE)
+STOP = {"the","what","who","was","were","is","are","of","a","an","in","to","for","and","how","does","do","can","this","that"}
 
 class LocalKnowledge:
     def __init__(self, state):
@@ -50,7 +51,12 @@ class LocalKnowledge:
                 try:
                     with sqlite3.connect(db_path) as db:
                         phrase = query.strip().lower().replace("'", "''")
-                        rows = db.execute("SELECT a.title,a.text,a.url FROM articles_fts JOIN articles a ON a.id=articles_fts.rowid WHERE articles_fts MATCH ? AND a.title NOT LIKE 'Template:%' AND a.title NOT LIKE 'Category:%' AND a.title NOT LIKE 'Wikipedia:%' AND a.title NOT LIKE 'Portal:%' AND a.title NOT LIKE 'File:%' ORDER BY CASE WHEN lower(a.title)=? THEN -1000 WHEN lower(a.title) LIKE '%'||?||'%' THEN -100 ELSE 0 END, bm25(articles_fts,5.0,1.0) LIMIT ?", (match, phrase, phrase, limit)).fetchall()
+                        exact = db.execute("SELECT title,text,url FROM articles WHERE title = ? COLLATE NOCASE LIMIT 1", (query.strip(),)).fetchone()
+                        if exact:
+                            rows = [exact]
+                        else:
+                            fts_match = ' AND '.join('"'+term.replace('"','')+'"' for term in terms if term not in STOP) or match
+                            rows = db.execute("SELECT a.title,a.text,a.url FROM articles_fts JOIN articles a ON a.id=articles_fts.rowid WHERE articles_fts MATCH ? AND a.title NOT LIKE 'Template:%' AND a.title NOT LIKE 'Category:%' AND a.title NOT LIKE 'Wikipedia:%' AND a.title NOT LIKE 'Portal:%' AND a.title NOT LIKE 'File:%' ORDER BY CASE WHEN lower(a.title) LIKE '%'||?||'%' THEN -100 ELSE 0 END, bm25(articles_fts,5.0,1.0) LIMIT ?", (fts_match, phrase, limit)).fetchall()
                     return [{"title":title,"text":self._snippet(text, terms),"url":url} for title,text,url in rows]
                 except sqlite3.Error:
                     pass
