@@ -27,10 +27,17 @@ class LocalKnowledge:
             pages = int(json.loads(checkpoint.read_text()).get("articles", 0))
         except (OSError, ValueError, TypeError):
             pass
+        active = self._database()
+        try:
+            with sqlite3.connect(active) as db:
+                active_pages = int(db.execute('SELECT count(*) FROM articles').fetchone()[0])
+            pages = active_pages
+        except sqlite3.Error:
+            pass
         dump = self.path.parent / "enwiki-latest-pages-articles-multistream.xml.bz2"
         total = 27131096080
         size = dump.stat().st_size if dump.exists() else 0
-        return {"installed": self.path.exists(), "pages": pages, "path": str(self.path),
+        return {"installed": self.path.exists(), "pages": pages, "path": str(self.path), "index": str(active),
                 "download": {"active": size < total and size > 0, "bytes": size, "total": total,
                               "complete": size >= total}}
 
